@@ -223,10 +223,11 @@
     <string name="new_batch_recipes_error">Не удалось прочитать шаблоны рецептов.</string>
     <string name="new_batch_recipes_retry">Обновить шаблоны</string>
     <string name="new_batch_no_recipes">В установленном контенте нет шаблонов. Можно создать партию с нуля.</string>
-    <string name="new_batch_step_progress">Шаг %1$d из 3</string>
+    <string name="new_batch_step_progress">Шаг %1$d из %2$d</string>
     <string name="new_batch_step_choose">Выберите шаблон</string>
-    <string name="new_batch_step_setup">Параметры партии</string>
-    <string name="new_batch_step_plan">План и первый замер</string>
+    <string name="new_batch_step_setup">Параметры и дрожжи</string>
+    <string name="new_batch_step_brew">Постановка браги</string>
+    <string name="new_batch_step_plan">Первый замер и запуск</string>
     <string name="new_batch_back">Назад</string>
     <string name="new_batch_next">Далее</string>
     <string name="new_batch_sugar">Сахар, кг</string>
@@ -263,6 +264,28 @@
     <string name="new_batch_notes_water">Вода: %1$s л</string>
     <string name="new_batch_notes_hydro">Гидромодуль: 1:%1$s</string>
     <string name="new_batch_meta_calculator">Калькулятор</string>
+    <string name="new_batch_yeast">Дрожжи</string>
+    <string name="new_batch_yeast_temperature">Температура: %1$s</string>
+    <string name="new_batch_yeast_recommended">Подходящие для %1$s</string>
+    <string name="new_batch_yeast_no_products">Для варианта «%1$s» конкретный продукт не обязателен — следуйте инструкции на упаковке.</string>
+    <string name="new_batch_yeast_product_optional">Нажмите на продукт, чтобы подставить его в инструкцию. Выбор необязателен.</string>
+    <string name="new_batch_group_6">6 кг сахара</string>
+    <string name="new_batch_group_8_10">8–10 кг сахара</string>
+    <string name="new_batch_group_25">25 кг сахара</string>
+    <string name="new_batch_group_50">50 кг сахара</string>
+    <string name="new_batch_yeast_summary">Дрожжи: %1$s</string>
+    <string name="new_batch_product_summary">Продукт: %1$s</string>
+    <string name="new_batch_setup_progress">Постановка · шаг %1$d из %2$d</string>
+    <string name="new_batch_setup_help">Выполняйте шаги по порядку. Отмечайте «Сделал, дальше» только после выполнения — эти шаги сразу попадут в партию как готовые.</string>
+    <string name="new_batch_setup_done">Сделал, дальше</string>
+    <string name="new_batch_setup_skip">Пропустить</string>
+    <string name="new_batch_setup_review">К обзору</string>
+    <string name="new_batch_setup_done_short">Выполнено</string>
+    <string name="new_batch_setup_completed_count">Выполнено шагов постановки: %1$d</string>
+    <string name="new_batch_setup_article_hint">К шагу есть статья в разделе «Знания» — она появится в карточке партии.</string>
+    <string name="new_batch_setup_all_done_title">Постановка завершена</string>
+    <string name="new_batch_setup_all_done">Выполненные шаги отмечены в партии. Осталось проверить план и при желании внести первый замер плотности.</string>
+    <string name="new_batch_no_setup_steps">В этом шаблоне нет отдельных шагов постановки в день 0. Переходите к обзору плана.</string>
 
 
     <string name="batch_detail_loading">Открываем партию…</string>

@@ -63,6 +63,7 @@ object RecipeLoader {
                 afterDays = afterDays,
                 wikiId = step.string("wikiId"),
                 description = step.string("description"),
+                key = step.string("key"),
             )
         }
         require(steps.isNotEmpty()) { "В рецепте ${file.name} нет шагов" }
@@ -86,11 +87,15 @@ object RecipeLoader {
                 RecipeIngredient(name, amount)
             },
             steps = steps,
-            guide = root.objectOrNull("guide")?.let { parseGuide(it, file.name) },
+            guide = root.objectOrNull("guide")?.let { parseGuide(it, file.name, steps) },
         )
     }
 
-    private fun parseGuide(raw: JsonObject, fileName: String): RecipeGuide? {
+    private fun parseGuide(
+        raw: JsonObject,
+        fileName: String,
+        steps: List<RecipeStep>,
+    ): RecipeGuide? {
         val kind = raw.string("kind")
             ?: throw IllegalArgumentException("В рецепте $fileName у guide нет kind")
         if (kind != "sugar-wash") return null
@@ -125,6 +130,78 @@ object RecipeLoader {
                 ?: throw IllegalArgumentException("В рецепте $fileName у совета ${index + 1} нет text")
             RecipeTip(tipTitle, tipText)
         }
+        val yeasts = raw.array("yeasts").mapIndexed { index, element ->
+            val item = element as? JsonObject
+                ?: throw IllegalArgumentException("В рецепте $fileName guide.yeasts[$index] не объект")
+            val yeastId = item.string("id")
+                ?: throw IllegalArgumentException("В рецепте $fileName у дрожжей ${index + 1} нет id")
+            YeastOption(
+                id = yeastId,
+                title = item.string("title")
+                    ?: throw IllegalArgumentException("В рецепте $fileName у дрожжей $yeastId нет title"),
+                short = item.string("short")
+                    ?: throw IllegalArgumentException("В рецепте $fileName у дрожжей $yeastId нет short"),
+                description = item.string("description")
+                    ?: throw IllegalArgumentException("В рецепте $fileName у дрожжей $yeastId нет description"),
+                temperature = item.string("temperature")
+                    ?: throw IllegalArgumentException("В рецепте $fileName у дрожжей $yeastId нет temperature"),
+            )
+        }
+        val yeastIds = yeasts.map { it.id }
+        require(yeastIds.size == yeastIds.toSet().size) {
+            "В рецепте $fileName повторяются id дрожжей"
+        }
+        val defaultYeast = raw.string("defaultYeast")
+        if (defaultYeast != null) {
+            require(defaultYeast in yeastIds) {
+                "В рецепте $fileName defaultYeast не найден среди yeasts"
+            }
+        }
+        val yeastProducts = raw.array("yeastProducts").mapIndexed { index, element ->
+            val item = element as? JsonObject
+                ?: throw IllegalArgumentException("В рецепте $fileName guide.yeastProducts[$index] не объект")
+            val productYeast = item.string("yeastId")
+            require(productYeast != null && productYeast in yeastIds) {
+                "В рецепте $fileName yeastProducts[$index] ссылается на неизвестные дрожжи"
+            }
+            val group = item.string("group")
+            require(group in setOf("6", "8-10", "25", "50")) {
+                "В рецепте $fileName yeastProducts[$index] содержит неизвестную группу"
+            }
+            YeastProduct(
+                name = item.string("name")
+                    ?: throw IllegalArgumentException("В рецепте $fileName у продукта ${index + 1} нет name"),
+                yeastId = productYeast,
+                group = group!!,
+                note = item.string("note").orEmpty(),
+            )
+        }
+        val stepKeys = steps.mapNotNull { it.key }.toSet()
+        val stepVariants = raw.array("stepVariants").mapIndexed { index, element ->
+            val item = element as? JsonObject
+                ?: throw IllegalArgumentException("В рецепте $fileName guide.stepVariants[$index] не объект")
+            val stepKey = item.string("stepKey")
+            require(stepKey != null && stepKey in stepKeys) {
+                "В рецепте $fileName stepVariants[$index] ссылается на неизвестный шаг"
+            }
+            val variantYeasts = item.array("yeasts").mapNotNull { yeast ->
+                (yeast as? JsonPrimitive)?.contentOrNull
+            }
+            require(variantYeasts.all { it in yeastIds }) {
+                "В рецепте $fileName stepVariants[$index] ссылается на неизвестные дрожжи"
+            }
+            val title = item.string("title")
+            val description = item.string("description")
+            require(title != null || description != null) {
+                "В рецепте $fileName stepVariants[$index] пустой вариант шага"
+            }
+            RecipeStepVariant(
+                stepKey = stepKey!!,
+                yeastIds = variantYeasts,
+                title = title,
+                description = description,
+            )
+        }
         return RecipeGuide(
             kind = kind,
             sugarDefaultKg = sugarDefault,
@@ -133,6 +210,10 @@ object RecipeLoader {
             hydromodules = hydromodules.distinct(),
             defaultHydromodule = defaultHydromodule,
             tips = tips,
+            defaultYeast = defaultYeast,
+            yeasts = yeasts,
+            yeastProducts = yeastProducts,
+            stepVariants = stepVariants,
         )
     }
 

@@ -34,12 +34,12 @@ class EmbeddedContentTest {
         val installer = ContentInstaller(temp.newFolder("files"), BuildConfig.VERSION_NAME)
         val content = installer.ensureInstalled(pack, manifest)
 
-        assertEquals("2026.12.30", content.state.contentVersion)
+        assertEquals("2026.12.31", content.state.contentVersion)
         assertEquals(1, content.state.schemaVersion)
-        assertEquals(14, content.validation?.articles)
-        assertEquals(12, content.validation?.links)
+        assertEquals(15, content.validation?.articles)
+        assertEquals(15, content.validation?.links)
         assertEquals(0, content.validation?.redirects)
-        assertEquals(31, content.validation?.files)
+        assertEquals(30, content.validation?.files)
         assertTrue(File(temp.root, "files/content/current/search/index.json").isFile)
     }
 

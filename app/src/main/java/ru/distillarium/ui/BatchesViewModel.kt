@@ -136,6 +136,8 @@ class BatchesViewModel(application: Application) : AndroidViewModel(application)
                         notes = request.notes,
                         initialGravity = request.initialGravity,
                         initialNote = request.initialNote,
+                        resolvedSteps = request.resolvedSteps,
+                        completedStepIndices = request.completedStepIndices,
                     )
                 }
                 _state.update { it.copy(selectedId = id) }

@@ -39,6 +39,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import java.util.Locale
 import ru.distillarium.R
 import ru.distillarium.batches.BatchKind
 import ru.distillarium.batches.BatchWizardRules
@@ -46,8 +47,14 @@ import ru.distillarium.batches.NewBatchRequest
 import ru.distillarium.recipes.RecipeGuide
 import ru.distillarium.recipes.RecipeStep
 import ru.distillarium.recipes.RecipeTemplate
+import ru.distillarium.recipes.YeastOption
+import ru.distillarium.recipes.YeastProduct
 
-private const val WIZARD_PAGES = 3
+private data class PlannedStep(
+    val index: Int,
+    val step: RecipeStep,
+    val day: Int,
+)
 
 @Composable
 fun NewBatchScreen(
@@ -63,7 +70,11 @@ fun NewBatchScreen(
     var volumeText by rememberSaveable { mutableStateOf("20") }
     var sugarText by rememberSaveable { mutableStateOf("") }
     var hydroText by rememberSaveable { mutableStateOf("") }
+    var yeastId by rememberSaveable { mutableStateOf("") }
+    var productName by rememberSaveable { mutableStateOf("") }
     var platoText by rememberSaveable { mutableStateOf("") }
+    var completedText by rememberSaveable { mutableStateOf("") }
+    var setupCursor by rememberSaveable { mutableStateOf(0) }
     var validation by rememberSaveable { mutableStateOf<String?>(null) }
 
     val selectedRecipe = state.recipes.firstOrNull { it.id == selectedRecipeId }
@@ -77,17 +88,47 @@ fun NewBatchScreen(
     } else {
         null
     }
+    val selectedYeast = guide?.let { recipeGuide ->
+        recipeGuide.yeasts.firstOrNull { it.id == yeastId }
+            ?: recipeGuide.yeasts.firstOrNull { it.id == recipeGuide.defaultYeast }
+            ?: recipeGuide.yeasts.firstOrNull()
+    }
+    val recommendedProducts = if (guide != null && plan != null) {
+        BatchWizardRules.recommendedProducts(guide, plan.sugarKg, selectedYeast?.id)
+    } else {
+        emptyList()
+    }
+    val selectedProduct = recommendedProducts.firstOrNull { it.name == productName }
+    val resolvedSteps = BatchWizardRules.resolveSteps(
+        recipeGuide = guide,
+        steps = selectedRecipe?.steps.orEmpty(),
+        plan = plan,
+        yeastId = selectedYeast?.id,
+        productName = selectedProduct?.name,
+    )
+    val plannedSteps = resolvedSteps.withDayOffsets()
+    val dayZeroSteps = plannedSteps.filter { it.day == 0 }
+    val completedIndices = parseStepIndices(completedText)
+    val hasSetupSteps = guide != null && dayZeroSteps.isNotEmpty()
+    val totalPages = if (guide != null) 4 else 3
+    val brewPage = guide != null
+    val isBrewPage = brewPage && page == 2
+    val isPlanPage = page == totalPages - 1
 
     fun selectRecipe(recipe: RecipeTemplate?) {
         selectedRecipeId = recipe?.id
         validation = null
         platoText = ""
+        completedText = ""
+        setupCursor = 0
+        productName = ""
         if (recipe == null) {
             title = ""
             kindName = BatchKind.Distillate.name
             volumeText = "20"
             sugarText = ""
             hydroText = ""
+            yeastId = ""
         } else {
             title = recipe.title
             kindName = recipe.kind.name
@@ -95,6 +136,7 @@ fun NewBatchScreen(
             val recipeGuide = recipe.guide?.takeIf { it.kind == "sugar-wash" }
             sugarText = recipeGuide?.let { compactNumber(it.sugarDefaultKg) }.orEmpty()
             hydroText = recipeGuide?.let { compactNumber(it.defaultHydromodule) }.orEmpty()
+            yeastId = recipeGuide?.defaultYeast.orEmpty()
         }
     }
 
@@ -136,6 +178,17 @@ fun NewBatchScreen(
         return if (gravity != null && gravity in 0.800..1.300) gravity to true else null to false
     }
 
+    fun finishSetupStep(markDone: Boolean) {
+        val current = dayZeroSteps.getOrNull(setupCursor) ?: return
+        if (markDone) {
+            completedText = (completedIndices + current.index).sorted().joinToString(",")
+        }
+        setupCursor += 1
+        if (setupCursor >= dayZeroSteps.size) {
+            page = totalPages - 1
+        }
+    }
+
     fun create() {
         if (!validateSetup()) {
             page = 1
@@ -162,6 +215,12 @@ fun NewBatchScreen(
                         compactNumber(plan.hydromodule),
                     ),
                 )
+                selectedYeast?.let {
+                    add(stringResourceText("Дрожжи: %1\$s", it.title))
+                }
+                selectedProduct?.let {
+                    add(stringResourceText("Продукт: %1\$s", it.name))
+                }
                 add(
                     stringResourceText(
                         "Расчётно: %1\$s °Plato (SG %2\$s)",
@@ -192,6 +251,8 @@ fun NewBatchScreen(
                 notes = notes,
                 initialGravity = actualGravity,
                 initialNote = if (actualGravity != null) "Начальный замер" else null,
+                resolvedSteps = if (guide != null) resolvedSteps else null,
+                completedStepIndices = if (guide != null) completedIndices else emptySet(),
             ),
         )
     }
@@ -206,6 +267,20 @@ fun NewBatchScreen(
         )
         else -> null
     }
+    val pageTitles = if (guide != null) {
+        listOf(
+            stringResource(R.string.new_batch_step_choose),
+            stringResource(R.string.new_batch_step_setup),
+            stringResource(R.string.new_batch_step_brew),
+            stringResource(R.string.new_batch_step_plan),
+        )
+    } else {
+        listOf(
+            stringResource(R.string.new_batch_step_choose),
+            stringResource(R.string.new_batch_step_setup),
+            stringResource(R.string.new_batch_step_plan),
+        )
+    }
 
     BackHandler(onBack = ::goBack)
     LaunchedEffect(Unit) {
@@ -217,7 +292,7 @@ fun NewBatchScreen(
         topBar = {
             DistillariumTopBar(
                 title = stringResource(R.string.new_batch_title),
-                subtitle = stringResource(R.string.new_batch_step_progress, page + 1),
+                subtitle = stringResource(R.string.new_batch_step_progress, page + 1, totalPages),
                 onBack = ::goBack,
                 backLabel = stringResource(R.string.nav_back),
             )
@@ -240,15 +315,24 @@ fun NewBatchScreen(
                             Text(stringResource(R.string.new_batch_back))
                         }
                     }
+                    val reviewFromBrew = isBrewPage && hasSetupSteps
                     Button(
                         onClick = {
-                            when (page) {
-                                0 -> {
+                            when {
+                                reviewFromBrew -> {
+                                    validation = null
+                                    page = totalPages - 1
+                                }
+                                page == 0 -> {
                                     validation = null
                                     page = 1
                                 }
-                                1 -> if (validateSetup()) page = 2
-                                else -> create()
+                                page == 1 -> if (validateSetup()) page = 2
+                                isPlanPage -> create()
+                                else -> {
+                                    validation = null
+                                    page += 1
+                                }
                             }
                         },
                         enabled = !state.busy,
@@ -257,7 +341,8 @@ fun NewBatchScreen(
                         Text(
                             when {
                                 state.busy -> stringResource(R.string.new_batch_creating)
-                                page < WIZARD_PAGES - 1 -> stringResource(R.string.new_batch_next)
+                                reviewFromBrew -> stringResource(R.string.new_batch_setup_review)
+                                !isPlanPage -> stringResource(R.string.new_batch_next)
                                 else -> stringResource(R.string.new_batch_create)
                             },
                         )
@@ -279,15 +364,15 @@ fun NewBatchScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item(key = "progress") {
-                StepIndicator(page = page)
+                StepIndicator(page = page, totalPages = totalPages, title = pageTitles[page])
             }
             state.error?.let { error ->
                 item(key = "error") {
                     ErrorBlock(message = error)
                 }
             }
-            when (page) {
-                0 -> {
+            when {
+                page == 0 -> {
                     item(key = "intro") {
                         Text(
                             text = stringResource(R.string.new_batch_intro),
@@ -335,7 +420,7 @@ fun NewBatchScreen(
                     }
                 }
 
-                1 -> {
+                page == 1 -> {
                     if (guide != null) {
                         item(key = "title-field") {
                             OutlinedTextField(
@@ -364,6 +449,42 @@ fun NewBatchScreen(
                                 sugarError = sugarText.isNotBlank() && !sugarInRange,
                             )
                         }
+                        if (guide.yeasts.isNotEmpty()) {
+                            item(key = "yeast") {
+                                YeastSelectorCard(
+                                    guide = guide,
+                                    selectedYeast = selectedYeast,
+                                    onSelect = { option ->
+                                        yeastId = option.id
+                                        productName = ""
+                                        validation = null
+                                    },
+                                )
+                            }
+                            if (selectedYeast != null) {
+                                item(key = "yeast-products") {
+                                    val groupTitle = when (BatchWizardRules.sugarGroup(plan?.sugarKg ?: 0.0)) {
+                                        "6" -> stringResource(R.string.new_batch_group_6)
+                                        "8-10" -> stringResource(R.string.new_batch_group_8_10)
+                                        "25" -> stringResource(R.string.new_batch_group_25)
+                                        else -> stringResource(R.string.new_batch_group_50)
+                                    }
+                                    YeastProductsCard(
+                                        yeast = selectedYeast,
+                                        groupTitle = groupTitle,
+                                        products = recommendedProducts,
+                                        selectedProduct = selectedProduct,
+                                        onSelect = { product ->
+                                            productName = if (product != null && productName == product.name) {
+                                                ""
+                                            } else {
+                                                product?.name.orEmpty()
+                                            }
+                                        },
+                                    )
+                                }
+                            }
+                        }
                     } else {
                         item(key = "params") {
                             BatchParameters(
@@ -388,6 +509,58 @@ fun NewBatchScreen(
                     }
                 }
 
+                isBrewPage -> {
+                    if (dayZeroSteps.isEmpty()) {
+                        item(key = "no-setup") {
+                            EmptyBlock(
+                                title = stringResource(R.string.new_batch_step_brew),
+                                text = stringResource(R.string.new_batch_no_setup_steps),
+                            )
+                        }
+                    } else {
+                        item(key = "setup-help") {
+                            Text(
+                                text = stringResource(R.string.new_batch_setup_help),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        val current = dayZeroSteps.getOrNull(setupCursor)
+                        if (current != null) {
+                            item(key = "setup-step") {
+                                InteractiveStepCard(
+                                    step = current.step,
+                                    position = setupCursor + 1,
+                                    total = dayZeroSteps.size,
+                                    onDone = { finishSetupStep(markDone = true) },
+                                    onSkip = { finishSetupStep(markDone = false) },
+                                )
+                            }
+                            if (completedIndices.isNotEmpty()) {
+                                item(key = "setup-completed") {
+                                    Text(
+                                        text = stringResource(
+                                            R.string.new_batch_setup_completed_count,
+                                            completedIndices.size,
+                                        ),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
+                        } else {
+                            item(key = "setup-done") {
+                                EmptyBlock(
+                                    title = stringResource(R.string.new_batch_setup_all_done_title),
+                                    text = stringResource(R.string.new_batch_setup_all_done),
+                                    actionLabel = stringResource(R.string.new_batch_setup_review),
+                                    onAction = { page = totalPages - 1 },
+                                )
+                            }
+                        }
+                    }
+                }
+
                 else -> {
                     item(key = "summary") {
                         PlanSummaryCard(
@@ -400,14 +573,15 @@ fun NewBatchScreen(
                                 parseLocalizedDouble(volumeText) ?: 0.0
                             },
                             plan = plan,
+                            yeast = selectedYeast,
+                            product = selectedProduct,
                         )
                     }
                     selectedRecipe?.let { recipe ->
                         item(key = "instructions-title") {
                             SectionTitle(stringResource(R.string.new_batch_instructions))
                         }
-                        val steps = recipe.steps.withDayOffsets()
-                        if (steps.isEmpty()) {
+                        if (plannedSteps.isEmpty()) {
                             item(key = "no-steps") {
                                 Text(
                                     text = stringResource(R.string.new_batch_no_steps),
@@ -417,10 +591,15 @@ fun NewBatchScreen(
                             }
                         } else {
                             itemsIndexed(
-                                steps,
-                                key = { index, (step, _) -> "plan-step-$index-${step.title}" },
-                            ) { index, (step, day) ->
-                                PlanStepCard(index = index + 1, step = step, day = day)
+                                plannedSteps,
+                                key = { index, item -> "plan-step-$index-${item.step.title}" },
+                            ) { _, item ->
+                                PlanStepCard(
+                                    index = item.index + 1,
+                                    step = item.step,
+                                    day = item.day,
+                                    doneHint = item.day == 0 && item.index in completedIndices,
+                                )
                             }
                         }
                         val tips = recipe.guide?.tips.orEmpty()
@@ -504,12 +683,7 @@ fun NewBatchScreen(
 }
 
 @Composable
-private fun StepIndicator(page: Int) {
-    val titles = listOf(
-        stringResource(R.string.new_batch_step_choose),
-        stringResource(R.string.new_batch_step_setup),
-        stringResource(R.string.new_batch_step_plan),
-    )
+private fun StepIndicator(page: Int, totalPages: Int, title: String) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -520,12 +694,12 @@ private fun StepIndicator(page: Int) {
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
-                text = stringResource(R.string.new_batch_step_progress, page + 1),
+                text = stringResource(R.string.new_batch_step_progress, page + 1, totalPages),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                repeat(WIZARD_PAGES) { index ->
+                repeat(totalPages) { index ->
                     Surface(
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(4.dp),
@@ -540,7 +714,7 @@ private fun StepIndicator(page: Int) {
                 }
             }
             Text(
-                text = titles[page],
+                text = title,
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
             )
@@ -649,6 +823,208 @@ private fun SugarWashCalculatorCard(
 }
 
 @Composable
+private fun YeastSelectorCard(
+    guide: RecipeGuide,
+    selectedYeast: YeastOption?,
+    onSelect: (YeastOption) -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+        ),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.new_batch_yeast),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(guide.yeasts, key = { it.id }) { option ->
+                    FilterChip(
+                        selected = selectedYeast?.id == option.id,
+                        onClick = { onSelect(option) },
+                        label = { Text(option.title) },
+                    )
+                }
+            }
+            selectedYeast?.let { yeast ->
+                Text(
+                    text = yeast.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = stringResource(
+                        R.string.new_batch_yeast_temperature,
+                        yeast.temperature,
+                    ),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun YeastProductsCard(
+    yeast: YeastOption,
+    groupTitle: String,
+    products: List<YeastProduct>,
+    selectedProduct: YeastProduct?,
+    onSelect: (YeastProduct?) -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+        ),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (products.isEmpty()) {
+                Text(
+                    text = stringResource(
+                        R.string.new_batch_yeast_no_products,
+                        yeast.title,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                Text(
+                    text = stringResource(R.string.new_batch_yeast_recommended, groupTitle),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    products.forEach { product ->
+                        val selected = selectedProduct?.name == product.name
+                        Surface(
+                            onClick = { onSelect(if (selected) null else product) },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surface
+                            },
+                            border = BorderStroke(
+                                if (selected) 2.dp else 1.dp,
+                                if (selected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+                                },
+                            ),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = product.name,
+                                    style = MaterialTheme.typography.titleSmall,
+                                )
+                                if (product.note.isNotBlank()) {
+                                    Text(
+                                        text = product.note,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.new_batch_yeast_product_optional),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun InteractiveStepCard(
+    step: RecipeStep,
+    position: Int,
+    total: Int,
+    onDone: () -> Unit,
+    onSkip: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.new_batch_setup_progress, position, total),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+            Text(
+                text = step.title,
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+            step.description?.takeIf { it.isNotBlank() }?.let { text ->
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
+            if (step.wikiId != null) {
+                Text(
+                    text = stringResource(R.string.new_batch_setup_article_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    onClick = onSkip,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(stringResource(R.string.new_batch_setup_skip))
+                }
+                Button(
+                    onClick = onDone,
+                    modifier = Modifier.weight(1.4f),
+                ) {
+                    Text(stringResource(R.string.new_batch_setup_done))
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun PlanMetricRow(
     label: String,
     value: String,
@@ -736,6 +1112,8 @@ private fun PlanSummaryCard(
     kind: BatchKind,
     volume: Double,
     plan: BatchWizardRules.SugarWashPlan?,
+    yeast: YeastOption?,
+    product: YeastProduct?,
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -780,16 +1158,39 @@ private fun PlanSummaryCard(
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
             }
+            yeast?.let {
+                Text(
+                    text = stringResource(R.string.new_batch_yeast_summary, it.title),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
+            product?.let {
+                Text(
+                    text = stringResource(R.string.new_batch_product_summary, it.name),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun PlanStepCard(index: Int, step: RecipeStep, day: Int) {
+private fun PlanStepCard(
+    index: Int,
+    step: RecipeStep,
+    day: Int,
+    doneHint: Boolean,
+) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = if (doneHint) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
         border = BorderStroke(
             1.dp,
             MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
@@ -810,7 +1211,9 @@ private fun PlanStepCard(index: Int, step: RecipeStep, day: Int) {
                     modifier = Modifier.weight(1f),
                 )
                 Text(
-                    text = if (day == 0) {
+                    text = if (doneHint) {
+                        stringResource(R.string.new_batch_setup_done_short)
+                    } else if (day == 0) {
                         stringResource(R.string.new_batch_day_zero)
                     } else {
                         stringResource(R.string.new_batch_day_n, day)
@@ -1003,16 +1406,22 @@ private fun templateMeta(recipe: RecipeTemplate): String {
     return parts.joinToString(" · ")
 }
 
-private fun List<RecipeStep>.withDayOffsets(): List<Pair<RecipeStep, Int>> {
+private fun List<RecipeStep>.withDayOffsets(): List<PlannedStep> {
     var day = 0
-    return map { step ->
+    return mapIndexed { index, step ->
         day += step.afterDays
-        step to day
+        PlannedStep(index = index, step = step, day = day)
     }
 }
+
+private fun parseStepIndices(value: String): Set<Int> =
+    value.split(',')
+        .mapNotNull { it.trim().toIntOrNull() }
+        .filter { it >= 0 }
+        .toSet()
 
 private fun compactNumber(value: Double): String =
     formatDecimal(value, 2).trimEnd('0').trimEnd(',')
 
 private fun stringResourceText(format: String, vararg args: Any): String =
-    String.format(java.util.Locale.forLanguageTag("ru"), format, *args)
+    String.format(Locale.forLanguageTag("ru"), format, *args)

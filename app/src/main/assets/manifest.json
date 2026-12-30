@@ -1,10 +1,10 @@
 {
-  "contentVersion": "2026.12.30",
+  "contentVersion": "2026.12.31",
   "schemaVersion": 1,
-  "minAppVersion": "1.1.0",
+  "minAppVersion": "1.2.0",
   "released": "2026-12-30",
-  "packSize": 62064,
-  "packSha256": "1e3663b69bf2a06939b9714d3a69561a8ae1cde3d76e7202f98ec0c0555db617",
+  "packSize": 64212,
+  "packSha256": "7c82c9b6bbb7f712ed6614a43a8af004e2d22ea67e12ac028afceae72c500a93",
   "files": [
     {
       "path": "calculators.json",
@@ -23,18 +23,8 @@
     },
     {
       "path": "recipes/sugar-wash-classic.json",
-      "sha256": "ec676849eeabb181aa49e17bf5eddb00e34f59e19e35cf9c82f178bb37b5d757",
-      "size": 7161
-    },
-    {
-      "path": "recipes/sugar-wash-spirit-yeast.json",
-      "sha256": "675247de036f1de2ff879ee09531aa7d931257e6208a271052873a6364e40f9b",
-      "size": 6081
-    },
-    {
-      "path": "recipes/sugar-wash-turbo.json",
-      "sha256": "bb474d9ba3864408b49eae1ecb87952c0b24ac5501e264cc300b1dc041f975ac",
-      "size": 5824
+      "sha256": "50894f9c9c63076ab4e16f095826e61d05c4e5660803e4392b55cdb1cecc53b9",
+      "size": 19023
     },
     {
       "path": "recipes/wheat-sour-starter.json",
@@ -78,18 +68,18 @@
     },
     {
       "path": "reference/yeast.json",
-      "sha256": "2874ebaf8912b49814554a6550c1ba417db269a7bd03f2d012006be510a9a1f0",
-      "size": 2690
+      "sha256": "e7c768755842f489f9a0c5d4894cad1801b9cb156cd4421c4cfae7be841a18be",
+      "size": 9736
     },
     {
       "path": "search/index.json",
-      "sha256": "3e02fa334cd9b34c1dc0ed3b1bd7b65744a5c7016baa7bc3d5ac2b65b7306814",
-      "size": 52279
+      "sha256": "4f4c10ed3da0efc202bcc6309ead4b19cb7873c8ec3f5527891bcdecd3dbecea",
+      "size": 57506
     },
     {
       "path": "tree.json",
-      "sha256": "cfbde31375e6da5129460d959d05b40a757689f5399c2dbeee56921d9e31e694",
-      "size": 5767
+      "sha256": "49a4ce11f9f3e280a3ce4e8fad4576d29870473d88d9d9786a19a0bfbdecd699",
+      "size": 5831
     },
     {
       "path": "wiki/articles/areometr-saharomer.md",
@@ -105,6 +95,11 @@
       "path": "wiki/articles/brodilnaya-emkost.md",
       "sha256": "b8d03ba45936f5265efd30859e3e1a87b446b83bf9ff2b46171d6fc6086da3bf",
       "size": 3193
+    },
+    {
+      "path": "wiki/articles/drozhzhi-dlya-sakharnoy-bragi.md",
+      "sha256": "d5e312717cd80e7e97352f4c62bb919fc2afc05824e5ad3291b130141b6bb138",
+      "size": 5030
     },
     {
       "path": "wiki/articles/gazovaya-plita.md",
@@ -163,6 +158,6 @@
     }
   ],
   "searchIndex": "search/index.json",
-  "searchIndexSha256": "3e02fa334cd9b34c1dc0ed3b1bd7b65744a5c7016baa7bc3d5ac2b65b7306814",
+  "searchIndexSha256": "4f4c10ed3da0efc202bcc6309ead4b19cb7873c8ec3f5527891bcdecd3dbecea",
   "redirects": "redirects.json"
 }

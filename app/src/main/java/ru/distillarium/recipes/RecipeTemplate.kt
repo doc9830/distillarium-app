@@ -18,6 +18,7 @@ data class RecipeStep(
     val afterDays: Int = 0,
     val wikiId: String? = null,
     val description: String? = null,
+    val key: String? = null,
 )
 
 data class RecipeTip(
@@ -25,9 +26,32 @@ data class RecipeTip(
     val text: String,
 )
 
+data class YeastOption(
+    val id: String,
+    val title: String,
+    val short: String,
+    val description: String,
+    val temperature: String,
+)
+
+data class YeastProduct(
+    val name: String,
+    val yeastId: String,
+    val group: String,
+    val note: String,
+)
+
+data class RecipeStepVariant(
+    val stepKey: String,
+    val yeastIds: List<String> = emptyList(),
+    val title: String? = null,
+    val description: String? = null,
+)
+
 /**
  * Интерактивный помощник постановки партии. Пока поддерживается только
- * сахарная брага: приложение считает воду по сахару и гидромодулю.
+ * сахарная брага: приложение считает воду по сахару и гидромодулю,
+ * подбирает дрожжи и подставляет их в шаги.
  */
 data class RecipeGuide(
     val kind: String,
@@ -37,6 +61,10 @@ data class RecipeGuide(
     val hydromodules: List<Double>,
     val defaultHydromodule: Double,
     val tips: List<RecipeTip> = emptyList(),
+    val defaultYeast: String? = null,
+    val yeasts: List<YeastOption> = emptyList(),
+    val yeastProducts: List<YeastProduct> = emptyList(),
+    val stepVariants: List<RecipeStepVariant> = emptyList(),
 )
 
 /**

@@ -89,11 +89,21 @@ class RecipeLoaderTest {
                     "sugar": { "default": 6, "min": 0.5, "max": 50 },
                     "hydromodules": [3, 3.5, 4],
                     "defaultHydromodule": 3.5,
-                    "tips": [{ "title": "Дрожжи", "text": "Берите спиртовые" }]
+                    "defaultYeast": "turbo",
+                    "yeasts": [
+                      { "id": "turbo", "title": "Турбо", "short": "Комплекс", "description": "Не активировать", "temperature": "20–30 °C" }
+                    ],
+                    "yeastProducts": [
+                      { "name": "BRAGMAN Vodka", "yeastId": "turbo", "group": "6", "note": "6 кг" }
+                    ],
+                    "tips": [{ "title": "Дрожжи", "text": "Берите спиртовые" }],
+                    "stepVariants": [
+                      { "stepKey": "yeast", "yeasts": ["turbo"], "description": "Всыпьте {product}" }
+                    ]
                   },
                   "steps": [
-                    { "title": "Закладка", "afterDays": 0, "description": "Растворите сахар" },
-                    { "title": "Замер", "afterDays": 4, "description": "Измерьте плотность" }
+                    { "key": "prepare", "title": "Закладка", "afterDays": 0, "description": "Растворите сахар" },
+                    { "key": "yeast", "title": "Замер", "afterDays": 4, "description": "Измерьте плотность" }
                   ]
                 }
                 """.trimIndent(),
@@ -103,6 +113,7 @@ class RecipeLoaderTest {
         val recipe = RecipeLoader.parse(file)
 
         assertEquals("Растворите сахар", recipe.steps[0].description)
+        assertEquals("prepare", recipe.steps[0].key)
         assertEquals("Измерьте плотность", recipe.steps[1].description)
         val guide = recipe.guide!!
         assertEquals("sugar-wash", guide.kind)
@@ -111,6 +122,10 @@ class RecipeLoaderTest {
         assertEquals(50.0, guide.sugarMaxKg, 1e-9)
         assertEquals(listOf(3.0, 3.5, 4.0), guide.hydromodules)
         assertEquals(3.5, guide.defaultHydromodule, 1e-9)
+        assertEquals("turbo", guide.defaultYeast)
+        assertEquals("Турбо", guide.yeasts.single().title)
+        assertEquals("BRAGMAN Vodka", guide.yeastProducts.single().name)
+        assertEquals("yeast", guide.stepVariants.single().stepKey)
         assertEquals("Дрожжи", guide.tips.single().title)
     }
 

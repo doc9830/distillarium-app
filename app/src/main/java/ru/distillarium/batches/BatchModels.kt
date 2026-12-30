@@ -1,6 +1,7 @@
 package ru.distillarium.batches
 
 import ru.distillarium.calculators.CalcResult
+import ru.distillarium.recipes.RecipeStep
 import ru.distillarium.recipes.RecipeTemplate
 
 /** Тип продукта. Хранится строкой, чтобы старые версии не ломали чтение. */
@@ -67,7 +68,7 @@ data class BatchStep(
     val isDone: Boolean get() = doneAt != null
 }
 
-/** Запрос на создание партии из мастера: параметры и необязательный начальный замер. */
+/** Запрос на создание партии из мастера: параметры, шаги и необязательный начальный замер. */
 data class NewBatchRequest(
     val recipe: RecipeTemplate?,
     val title: String,
@@ -76,6 +77,8 @@ data class NewBatchRequest(
     val notes: String? = null,
     val initialGravity: Double? = null,
     val initialNote: String? = null,
+    val resolvedSteps: List<RecipeStep>? = null,
+    val completedStepIndices: Set<Int> = emptySet(),
 )
 
 data class Measurement(

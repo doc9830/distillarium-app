@@ -9,6 +9,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import ru.distillarium.calculators.CalcResult
 import ru.distillarium.calculators.Calculator
+import ru.distillarium.recipes.RecipeStep
 import ru.distillarium.recipes.RecipeTemplate
 
 /**
@@ -43,16 +44,20 @@ class BatchRepository(
         notes: String? = null,
         initialGravity: Double? = null,
         initialNote: String? = null,
+        resolvedSteps: List<RecipeStep>? = null,
+        completedStepIndices: Set<Int> = emptySet(),
     ): Long = withContext(Dispatchers.IO) {
         mutex.withLock {
             val startedAt = clock()
-            val dueDates = BatchRules.templateDueDates(startedAt, recipe.steps, zone)
-            val steps = recipe.steps.mapIndexed { index, step ->
+            val sourceSteps = resolvedSteps ?: recipe.steps
+            val dueDates = BatchRules.templateDueDates(startedAt, sourceSteps, zone)
+            val steps = sourceSteps.mapIndexed { index, step ->
                 BatchStep(
                     id = 0,
                     batchId = 0,
                     title = step.title,
                     dueAt = dueDates[index],
+                    doneAt = if (index in completedStepIndices) startedAt else null,
                     wikiId = step.wikiId,
                     description = step.description,
                     position = index,
@@ -314,7 +319,7 @@ class BatchRepository(
             }
         }
         val now = clock()
-        val stage = steps.minByOrNull { it.dueAt }?.title.orEmpty()
+        val stage = steps.filter { it.doneAt == null }.minByOrNull { it.dueAt }?.title.orEmpty()
         val initialMeasurement = initialGravity?.let { gravity ->
             Measurement(
                 id = 0,
