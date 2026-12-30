@@ -27,7 +27,7 @@ class EmbeddedWikiTest {
         )
         val library = WikiLoader.load(File(temp.root, "files/content/current"))
 
-        assertEquals("2026.12.31", library.contentVersion)
+        assertEquals("2027.1.1", library.contentVersion)
         assertEquals(15, library.articles.size)
         assertEquals(4, library.roots.size)
         assertEquals(
@@ -35,7 +35,7 @@ class EmbeddedWikiTest {
             library.roots.map { it.title },
         )
         assertEquals(0, library.redirects.size)
-        assertEquals(6, library.referenceTables.size)
+        assertEquals(7, library.referenceTables.size)
         assertEquals(24, library.tags.size)
         assertTrue(library.tags.any { it.label == "ареометр" })
         assertTrue(library.tags.none { it.label == "Оборудование" })
@@ -92,7 +92,7 @@ class EmbeddedWikiTest {
         )
 
         val recipes = RecipeLoader.load(File(temp.root, "files/content/current"))
-        assertEquals(5, recipes.size)
+        assertEquals(6, recipes.size)
         recipes.forEach { recipe ->
             assertTrue("у рецепта ${recipe.id} нет шагов", recipe.steps.isNotEmpty())
             recipe.steps.mapNotNull { it.wikiId }.forEach { wikiId ->

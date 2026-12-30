@@ -8,6 +8,9 @@ import org.junit.Test
 import ru.distillarium.recipes.RecipeGuide
 import ru.distillarium.recipes.RecipeStep
 import ru.distillarium.recipes.RecipeStepVariant
+import ru.distillarium.recipes.WineBase
+import ru.distillarium.recipes.WineGuide
+import ru.distillarium.recipes.WineStyle
 import ru.distillarium.recipes.YeastOption
 import ru.distillarium.recipes.YeastProduct
 
@@ -84,6 +87,123 @@ class BatchWizardRulesTest {
     }
 
     @Test
+    fun wineFruitJuiceIsAdjustedWithSugarOrWaterToTargetPlato() {
+        val guide = wineGuideFixture().wine!!
+        val sweet = BatchWizardRules.wine(
+            guide = guide,
+            baseId = "grapes",
+            amountKg = 20.0,
+            measuredPlato = 21.0,
+            targetPlato = 24.0,
+            onSkins = true,
+            styleId = "dry",
+        )
+        assertEquals(14.0, sweet.juiceL, 1e-9)
+        assertTrue(sweet.addedSugarKg > 0.0)
+        assertEquals(0.0, sweet.addedWaterL, 1e-9)
+        assertEquals(24.0, sweet.estimatedPlato, 0.05)
+        assertTrue(sweet.expectedAbv in 14.0..16.0)
+        assertTrue(sweet.vesselL >= 20.0)
+
+        val diluted = BatchWizardRules.wine(
+            guide = guide,
+            baseId = "grapes",
+            amountKg = 20.0,
+            measuredPlato = 26.0,
+            targetPlato = 24.0,
+            onSkins = false,
+            styleId = "dry",
+        )
+        assertEquals(0.0, diluted.addedSugarKg, 1e-9)
+        assertTrue(diluted.addedWaterL > 0.0)
+        assertTrue(diluted.estimatedGravity in 1.095..1.105)
+    }
+
+    @Test
+    fun wineConcentrateIsDilutedWithWaterAndProducesVolume() {
+        val plan = BatchWizardRules.wine(
+            guide = wineGuideFixture().wine!!,
+            baseId = "concentrate",
+            amountKg = 8.0,
+            measuredPlato = 65.0,
+            targetPlato = 24.0,
+            onSkins = false,
+            styleId = "dry",
+        )
+        assertEquals(0.0, plan.juiceL, 1e-9)
+        assertEquals(0.0, plan.addedSugarKg, 1e-9)
+        assertTrue(plan.addedWaterL > 13.0)
+        assertTrue(plan.finalVolumeL in 19.0..21.0)
+        assertTrue(plan.expectedAbv in 15.0..17.0)
+    }
+
+    @Test
+    fun wineStyleCalculatesSweeteningAndFortification() {
+        val sweet = BatchWizardRules.wine(
+            guide = wineGuideFixture().wine!!,
+            baseId = "grapes",
+            amountKg = 20.0,
+            measuredPlato = 21.0,
+            targetPlato = 24.0,
+            onSkins = true,
+            styleId = "sweet",
+        )
+        assertTrue(sweet.sweetenSugarKg > 0.0)
+        assertEquals(null, sweet.fortifySpiritL)
+
+        val fortified = BatchWizardRules.wine(
+            guide = wineGuideFixture().wine!!,
+            baseId = "grapes",
+            amountKg = 20.0,
+            measuredPlato = 21.0,
+            targetPlato = 24.0,
+            onSkins = true,
+            styleId = "fortified",
+        )
+        assertEquals(18.0, fortified.fortifyTargetAbv!!, 1e-9)
+        assertTrue((fortified.fortifySpiritL ?: 0.0) > 1.0)
+    }
+
+    @Test
+    fun wineStepVariantsUseStyleSkinsBaseModeAndPlaceholders() {
+        val recipeGuide = wineGuideFixture()
+        val guide = recipeGuide.wine!!
+        val steps = listOf(
+            RecipeStep("Подготовить", key = "prepare"),
+            RecipeStep("Дробить", key = "crush"),
+            RecipeStep("Довести", key = "adjust"),
+            RecipeStep("Подсластить", key = "backsweeten"),
+        )
+        val sweet = BatchWizardRules.wine(
+            guide = guide,
+            baseId = "grapes",
+            amountKg = 20.0,
+            measuredPlato = 21.0,
+            targetPlato = 24.0,
+            onSkins = true,
+            styleId = "sweet",
+        )
+        val resolvedSweet = BatchWizardRules.resolveWineSteps(recipeGuide, steps, sweet, "universal", "Test Yeast")
+        assertEquals("Ёмкость 20 л с мезгой", resolvedSweet[0].description)
+        assertEquals("Дробить Test Yeast", resolvedSweet[1].title)
+        assertTrue(resolvedSweet[2].description!!.contains("кг сахара"))
+        assertTrue(resolvedSweet[3].description!!.contains("Сахар:"))
+
+        val dry = BatchWizardRules.wine(
+            guide = guide,
+            baseId = "grapes",
+            amountKg = 20.0,
+            measuredPlato = 21.0,
+            targetPlato = 24.0,
+            onSkins = false,
+            styleId = "dry",
+        )
+        val resolvedDry = BatchWizardRules.resolveWineSteps(recipeGuide, steps, dry, "universal", null)
+        assertTrue(resolvedDry.none { it.key == "backsweeten" })
+        assertTrue(resolvedDry[0].description!!.contains("без мезги"))
+    }
+
+    @Test
     fun rejectsInvalidInput() {
         assertThrows(IllegalArgumentException::class.java) {
             BatchWizardRules.sugarWash(0.0, 3.5)
@@ -92,6 +212,87 @@ class BatchWizardRulesTest {
             BatchWizardRules.sugarWash(6.0, 0.0)
         }
     }
+
+    private fun wineGuideFixture(): RecipeGuide = RecipeGuide(
+        kind = "wine",
+        defaultYeast = "universal",
+        yeasts = listOf(
+            YeastOption("wild", "Дикие", "short", "desc", "18–24 °C"),
+            YeastOption("universal", "Универсальные", "short", "desc", "18–25 °C"),
+        ),
+        wine = WineGuide(
+            bases = listOf(
+                WineBase(
+                    id = "grapes",
+                    title = "Виноград",
+                    group = "Виноград",
+                    mode = "juice",
+                    sugarPct = 21.0,
+                    yieldLPerKg = 0.7,
+                    skins = true,
+                    defaultOnSkins = true,
+                    wildYeast = true,
+                    note = "",
+                ),
+                WineBase(
+                    id = "concentrate",
+                    title = "Концентрат",
+                    group = "Концентрат",
+                    mode = "concentrate",
+                    sugarPct = 65.0,
+                    yieldLPerKg = 0.0,
+                    skins = false,
+                    defaultOnSkins = false,
+                    wildYeast = false,
+                    note = "",
+                ),
+            ),
+            defaultBase = "grapes",
+            targetPlatos = listOf(24.0, 25.0),
+            defaultTargetPlato = 24.0,
+            defaultAmountKg = 20.0,
+            concentrateDefaultKg = 8.0,
+            concentrateDefaultPlato = 65.0,
+            styles = listOf(
+                WineStyle("dry", "Сухое", "short", "desc", "до 3 г/л"),
+                WineStyle("sweet", "Сладкое", "short", "desc", "45–100 г/л", 30.0),
+                WineStyle("fortified", "Креплёное", "short", "desc", "20 г/л", 0.0, 18.0),
+            ),
+            defaultStyle = "dry",
+            spiritAbv = 40.0,
+        ),
+        stepVariants = listOf(
+            RecipeStepVariant(
+                stepKey = "prepare",
+                onSkins = true,
+                description = "Ёмкость {vessel} л с мезгой",
+            ),
+            RecipeStepVariant(
+                stepKey = "prepare",
+                onSkins = false,
+                description = "Ёмкость {vessel} л без мезги",
+            ),
+            RecipeStepVariant(
+                stepKey = "crush",
+                baseModes = listOf("juice"),
+                title = "Дробить {product}",
+            ),
+            RecipeStepVariant(
+                stepKey = "adjust",
+                description = "{adjust}",
+            ),
+            RecipeStepVariant(
+                stepKey = "backsweeten",
+                styles = listOf("dry"),
+                hidden = true,
+            ),
+            RecipeStepVariant(
+                stepKey = "backsweeten",
+                styles = listOf("sweet"),
+                description = "Сахар: {sweetenSugar} кг",
+            ),
+        ),
+    )
 
     private fun guideFixture(): RecipeGuide = RecipeGuide(
         kind = "sugar-wash",

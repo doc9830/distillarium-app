@@ -227,6 +227,7 @@
     <string name="new_batch_step_choose">Выберите шаблон</string>
     <string name="new_batch_step_setup">Параметры и дрожжи</string>
     <string name="new_batch_step_brew">Постановка браги</string>
+    <string name="new_batch_step_wine_brew">Приготовление вина</string>
     <string name="new_batch_step_plan">Первый замер и запуск</string>
     <string name="new_batch_back">Назад</string>
     <string name="new_batch_next">Далее</string>
@@ -254,7 +255,7 @@
     <string name="new_batch_actual_plato_hint">Необязательно. Например, 22,0</string>
     <string name="new_batch_actual_plato_help">Расчётно: %1$s °Plato (SG %2$s). Введите измеренное значение — оно сохранится как первый замер.</string>
     <string name="new_batch_actual_invalid">Плотность должна быть в пределах примерно −5…45 °Plato (SG 0,800–1,300).</string>
-    <string name="new_batch_reminders_note">Шаги попадут в календарь и на главную. Напоминания приходят на телефон в 9:00 в день шага, в том числе на 5-й и 7-й день.</string>
+    <string name="new_batch_reminders_note">Шаги попадут в календарь и на главную. Напоминания приходят на телефон в 9:00 в день шага.</string>
     <string name="new_batch_review_recipe">Шаблон: %1$s</string>
     <string name="new_batch_review_blank">Свободная партия</string>
     <string name="new_batch_title_invalid">Введите название партии.</string>
@@ -286,6 +287,39 @@
     <string name="new_batch_setup_all_done_title">Постановка завершена</string>
     <string name="new_batch_setup_all_done">Выполненные шаги отмечены в партии. Осталось проверить план и при желании внести первый замер плотности.</string>
     <string name="new_batch_no_setup_steps">В этом шаблоне нет отдельных шагов постановки в день 0. Переходите к обзору плана.</string>
+
+    <string name="new_batch_wine_invalid">Проверьте количество сырья, плотность и выбранный стиль вина.</string>
+    <string name="new_batch_wine_base_title">Основа для вина</string>
+    <string name="new_batch_wine_base_meta">%1$s %% сахара · %2$s л сока/кг</string>
+    <string name="new_batch_wine_base_meta_concentrate">%1$s °Plato · разводится водой</string>
+    <string name="new_batch_wine_amount">Вес сырья, кг</string>
+    <string name="new_batch_wine_amount_concentrate">Масса концентрата, кг</string>
+    <string name="new_batch_wine_measured">Измеренная плотность сока, °Plato</string>
+    <string name="new_batch_wine_measured_concentrate">Плотность концентрата, °Plato</string>
+    <string name="new_batch_wine_skins">Где бродить сусло?</string>
+    <string name="new_batch_wine_on_skins">На мезге 5–7 дней</string>
+    <string name="new_batch_wine_no_skins">Без мезги (пресс)</string>
+    <string name="new_batch_wine_skins_hint">Красный виноград и ягоды можно держать на кожице 5–7 дней для цвета и танинов.</string>
+    <string name="new_batch_wine_target">Целевая плотность сусла</string>
+    <string name="new_batch_wine_target_option">%1$s °Plato</string>
+    <string name="new_batch_wine_calc_title">Расчёт винного сусла</string>
+    <string name="new_batch_wine_juice">Сок из сырья</string>
+    <string name="new_batch_wine_add_sugar">Добавить сахара</string>
+    <string name="new_batch_wine_add_water">Добавить воды</string>
+    <string name="new_batch_wine_sweeten">Сахар для подслащивания</string>
+    <string name="new_batch_wine_fortify">Спирт 40 % для крепления</string>
+    <string name="new_batch_wine_fortify_secondary">до %1$s %% об.</string>
+    <string name="new_batch_wine_style_title">Стиль вина</string>
+    <string name="new_batch_wine_style_residual">Остаточный сахар: %1$s</string>
+    <string name="new_batch_wine_yeast_products">Подходящие штаммы</string>
+    <string name="new_batch_wine_yeast_hint">Дикие дрожжи — для немытого винограда и ягод с восковым налётом. Мытое сырьё и концентрат ставят на культурных винных дрожжах.</string>
+    <string name="new_batch_wine_summary_base">Основа: %1$s — %2$s кг</string>
+    <string name="new_batch_wine_summary_juice">Сок: %1$s л · измерено %2$s °Plato</string>
+    <string name="new_batch_wine_summary_measured">Измерено: %1$s °Plato</string>
+    <string name="new_batch_wine_summary_target">Цель: %1$s °Plato (SG %2$s) · около %3$s %%</string>
+    <string name="new_batch_wine_summary_style">Стиль: %1$s · %2$s</string>
+    <string name="new_batch_wine_summary_sweeten">Сахар для подслащивания: %1$s кг</string>
+    <string name="new_batch_wine_summary_fortify">Спирт 40 %%: %1$s л до %2$s %%</string>
 
 
     <string name="batch_detail_loading">Открываем партию…</string>
