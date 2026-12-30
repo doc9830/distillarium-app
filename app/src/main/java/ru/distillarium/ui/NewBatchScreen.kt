@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -21,6 +22,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -31,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -38,39 +41,175 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ru.distillarium.R
 import ru.distillarium.batches.BatchKind
+import ru.distillarium.batches.BatchWizardRules
+import ru.distillarium.batches.NewBatchRequest
+import ru.distillarium.recipes.RecipeGuide
+import ru.distillarium.recipes.RecipeStep
 import ru.distillarium.recipes.RecipeTemplate
+
+private const val WIZARD_PAGES = 3
 
 @Composable
 fun NewBatchScreen(
     state: BatchesUiState,
     onBack: () -> Unit,
-    onCreate: (RecipeTemplate?, String, BatchKind, Double) -> Unit,
+    onCreate: (NewBatchRequest) -> Unit,
     onRetryRecipes: () -> Unit,
 ) {
-    BackHandler(onBack = onBack)
-    LaunchedEffect(Unit) {
-        onRetryRecipes()
-    }
+    var page by rememberSaveable { mutableStateOf(0) }
     var selectedRecipeId by rememberSaveable { mutableStateOf<String?>(null) }
     var title by rememberSaveable { mutableStateOf("") }
     var kindName by rememberSaveable { mutableStateOf(BatchKind.Distillate.name) }
     var volumeText by rememberSaveable { mutableStateOf("20") }
+    var sugarText by rememberSaveable { mutableStateOf("") }
+    var hydroText by rememberSaveable { mutableStateOf("") }
+    var platoText by rememberSaveable { mutableStateOf("") }
     var validation by rememberSaveable { mutableStateOf<String?>(null) }
+
     val selectedRecipe = state.recipes.firstOrNull { it.id == selectedRecipeId }
+    val guide = selectedRecipe?.guide?.takeIf { it.kind == "sugar-wash" }
     val kind = BatchKind.entries.firstOrNull { it.name == kindName } ?: BatchKind.Distillate
+    val sugar = parseLocalizedDouble(sugarText)
+    val hydromodule = parseLocalizedDouble(hydroText)
+    val sugarInRange = guide != null && sugar != null && sugar in guide.sugarMinKg..guide.sugarMaxKg
+    val plan = if (guide != null && sugarInRange && hydromodule != null && hydromodule > 0) {
+        runCatching { BatchWizardRules.sugarWash(sugar!!, hydromodule) }.getOrNull()
+    } else {
+        null
+    }
 
     fun selectRecipe(recipe: RecipeTemplate?) {
         selectedRecipeId = recipe?.id
+        validation = null
+        platoText = ""
         if (recipe == null) {
             title = ""
             kindName = BatchKind.Distillate.name
             volumeText = "20"
+            sugarText = ""
+            hydroText = ""
         } else {
             title = recipe.title
             kindName = recipe.kind.name
             volumeText = formatVolume(recipe.volume)
+            val recipeGuide = recipe.guide?.takeIf { it.kind == "sugar-wash" }
+            sugarText = recipeGuide?.let { compactNumber(it.sugarDefaultKg) }.orEmpty()
+            hydroText = recipeGuide?.let { compactNumber(it.defaultHydromodule) }.orEmpty()
+        }
+    }
+
+    fun goBack() {
+        if (page > 0) {
+            page -= 1
+            validation = null
+        } else {
+            onBack()
+        }
+    }
+
+    fun validateSetup(): Boolean {
+        if (title.isBlank()) {
+            validation = "title"
+            return false
+        }
+        if (guide != null) {
+            if (!sugarInRange || plan == null) {
+                validation = "sugar"
+                return false
+            }
+        } else {
+            val volume = parseLocalizedDouble(volumeText)
+            if (volume == null || volume <= 0) {
+                validation = "volume"
+                return false
+            }
         }
         validation = null
+        return true
+    }
+
+    fun actualGravityOrError(): Pair<Double?, Boolean> {
+        val text = platoText.trim()
+        if (text.isEmpty()) return null to true
+        val plato = parseLocalizedDouble(text) ?: return null to false
+        val gravity = runCatching { BatchWizardRules.gravityFromPlato(plato) }.getOrNull()
+        return if (gravity != null && gravity in 0.800..1.300) gravity to true else null to false
+    }
+
+    fun create() {
+        if (!validateSetup()) {
+            page = 1
+            return
+        }
+        val (actualGravity, actualValid) = actualGravityOrError()
+        if (!actualValid) {
+            validation = "plato"
+            return
+        }
+        val volume = if (guide != null) {
+            plan?.totalVolumeL ?: return
+        } else {
+            parseLocalizedDouble(volumeText) ?: return
+        }
+        val actualPlato = parseLocalizedDouble(platoText)
+        val notes = if (guide != null && plan != null) {
+            buildList {
+                add(stringResourceText("Сахар: %1\$s кг", compactNumber(plan.sugarKg)))
+                add(stringResourceText("Вода: %1\$s л", compactNumber(plan.waterL)))
+                add(
+                    stringResourceText(
+                        "Гидромодуль: 1:%1\$s",
+                        compactNumber(plan.hydromodule),
+                    ),
+                )
+                add(
+                    stringResourceText(
+                        "Расчётно: %1\$s °Plato (SG %2\$s)",
+                        formatDecimal(plan.estimatedPlato, 1),
+                        formatDecimal(plan.estimatedGravity, 3),
+                    ),
+                )
+                if (actualGravity != null && actualPlato != null) {
+                    add(
+                        stringResourceText(
+                            "Фактически: %1\$s °Plato (SG %2\$s)",
+                            formatDecimal(actualPlato, 1),
+                            formatDecimal(actualGravity, 3),
+                        ),
+                    )
+                }
+            }.joinToString("\n")
+        } else {
+            null
+        }
+        validation = null
+        onCreate(
+            NewBatchRequest(
+                recipe = selectedRecipe,
+                title = title.trim(),
+                kind = kind,
+                volume = volume,
+                notes = notes,
+                initialGravity = actualGravity,
+                initialNote = if (actualGravity != null) "Начальный замер" else null,
+            ),
+        )
+    }
+
+    val validationMessage = when (validation) {
+        "title" -> stringResource(R.string.new_batch_title_invalid)
+        "volume" -> stringResource(R.string.new_batch_volume_invalid)
+        "sugar" -> stringResource(
+            R.string.new_batch_sugar_invalid,
+            compactNumber(guide?.sugarMinKg ?: 0.0),
+            compactNumber(guide?.sugarMaxKg ?: 0.0),
+        )
+        else -> null
+    }
+
+    BackHandler(onBack = ::goBack)
+    LaunchedEffect(Unit) {
+        onRetryRecipes()
     }
 
     Scaffold(
@@ -78,35 +217,51 @@ fun NewBatchScreen(
         topBar = {
             DistillariumTopBar(
                 title = stringResource(R.string.new_batch_title),
-                onBack = onBack,
+                subtitle = stringResource(R.string.new_batch_step_progress, page + 1),
+                onBack = ::goBack,
                 backLabel = stringResource(R.string.nav_back),
             )
         },
         bottomBar = {
             Surface(color = MaterialTheme.colorScheme.surface) {
-                Button(
-                    onClick = {
-                        val volume = volumeText.replace(',', '.').toDoubleOrNull()
-                        if (title.isBlank() || volume == null || volume <= 0) {
-                            validation = "invalid"
-                        } else {
-                            validation = null
-                            onCreate(selectedRecipe, title.trim(), kind, volume)
-                        }
-                    },
-                    enabled = !state.busy,
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
                         .padding(horizontal = 20.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Text(
-                        text = if (state.busy) {
-                            stringResource(R.string.new_batch_creating)
-                        } else {
-                            stringResource(R.string.new_batch_create)
+                    if (page > 0) {
+                        OutlinedButton(
+                            onClick = ::goBack,
+                            enabled = !state.busy,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(stringResource(R.string.new_batch_back))
+                        }
+                    }
+                    Button(
+                        onClick = {
+                            when (page) {
+                                0 -> {
+                                    validation = null
+                                    page = 1
+                                }
+                                1 -> if (validateSetup()) page = 2
+                                else -> create()
+                            }
                         },
-                    )
+                        enabled = !state.busy,
+                        modifier = Modifier.weight(if (page > 0) 1.4f else 1f),
+                    ) {
+                        Text(
+                            when {
+                                state.busy -> stringResource(R.string.new_batch_creating)
+                                page < WIZARD_PAGES - 1 -> stringResource(R.string.new_batch_next)
+                                else -> stringResource(R.string.new_batch_create)
+                            },
+                        )
+                    }
                 }
             }
         },
@@ -123,62 +278,580 @@ fun NewBatchScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            item(key = "intro") {
-                Text(
-                    text = stringResource(R.string.new_batch_intro),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            item(key = "params") {
-                BatchParameters(
-                    title = title,
-                    onTitleChange = { title = it; validation = null },
-                    volumeText = volumeText,
-                    onVolumeChange = { volumeText = it; validation = null },
-                    kind = kind,
-                    onKindChange = { kindName = it.name },
-                )
-            }
-            validation?.let {
-                item(key = "validation") {
-                    ErrorBlock(message = stringResource(R.string.new_batch_validation))
-                }
+            item(key = "progress") {
+                StepIndicator(page = page)
             }
             state.error?.let { error ->
                 item(key = "error") {
                     ErrorBlock(message = error)
                 }
             }
-            item(key = "templates-title") {
-                SectionTitle(stringResource(R.string.new_batch_template))
+            when (page) {
+                0 -> {
+                    item(key = "intro") {
+                        Text(
+                            text = stringResource(R.string.new_batch_intro),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    item(key = "templates-title") {
+                        SectionTitle(stringResource(R.string.new_batch_template))
+                    }
+                    item(key = "blank") {
+                        TemplateCard(
+                            selected = selectedRecipeId == null,
+                            title = stringResource(R.string.new_batch_blank),
+                            short = stringResource(R.string.new_batch_blank_short),
+                            meta = "",
+                            onClick = { selectRecipe(null) },
+                        )
+                    }
+                    state.recipesError?.let {
+                        item(key = "recipes-error") {
+                            ErrorBlock(
+                                message = stringResource(R.string.new_batch_recipes_error),
+                                onRetry = onRetryRecipes,
+                            )
+                        }
+                    }
+                    items(state.recipes, key = { "recipe-${it.id}" }) { recipe ->
+                        TemplateCard(
+                            selected = selectedRecipeId == recipe.id,
+                            title = recipe.title,
+                            short = recipe.short,
+                            meta = templateMeta(recipe),
+                            onClick = { selectRecipe(recipe) },
+                        )
+                    }
+                    if (state.recipes.isEmpty() && state.recipesError == null && !state.loading) {
+                        item(key = "no-recipes") {
+                            Text(
+                                text = stringResource(R.string.new_batch_no_recipes),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+
+                1 -> {
+                    if (guide != null) {
+                        item(key = "title-field") {
+                            OutlinedTextField(
+                                value = title,
+                                onValueChange = { title = it; validation = null },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text(stringResource(R.string.new_batch_name)) },
+                                placeholder = { Text(stringResource(R.string.new_batch_name_hint)) },
+                                singleLine = true,
+                                isError = validation == "title",
+                            )
+                        }
+                        item(key = "calc") {
+                            SugarWashCalculatorCard(
+                                guide = guide,
+                                sugarText = sugarText,
+                                onSugarChange = { value ->
+                                    if (value.all { it.isDigit() || it == ',' || it == '.' }) {
+                                        sugarText = value
+                                        validation = null
+                                    }
+                                },
+                                hydroText = hydroText,
+                                onHydroChange = { hydroText = it; validation = null },
+                                plan = plan,
+                                sugarError = sugarText.isNotBlank() && !sugarInRange,
+                            )
+                        }
+                    } else {
+                        item(key = "params") {
+                            BatchParameters(
+                                title = title,
+                                onTitleChange = { title = it; validation = null },
+                                volumeText = volumeText,
+                                onVolumeChange = { volumeText = it; validation = null },
+                                kind = kind,
+                                onKindChange = { kindName = it.name },
+                            )
+                        }
+                        selectedRecipe?.let { recipe ->
+                            item(key = "recipe-info") {
+                                RecipeIngredientsCard(recipe)
+                            }
+                        }
+                    }
+                    if (validationMessage != null) {
+                        item(key = "validation") {
+                            ErrorBlock(message = validationMessage)
+                        }
+                    }
+                }
+
+                else -> {
+                    item(key = "summary") {
+                        PlanSummaryCard(
+                            title = title,
+                            recipe = selectedRecipe,
+                            kind = kind,
+                            volume = if (guide != null) {
+                                plan?.totalVolumeL ?: 0.0
+                            } else {
+                                parseLocalizedDouble(volumeText) ?: 0.0
+                            },
+                            plan = plan,
+                        )
+                    }
+                    selectedRecipe?.let { recipe ->
+                        item(key = "instructions-title") {
+                            SectionTitle(stringResource(R.string.new_batch_instructions))
+                        }
+                        val steps = recipe.steps.withDayOffsets()
+                        if (steps.isEmpty()) {
+                            item(key = "no-steps") {
+                                Text(
+                                    text = stringResource(R.string.new_batch_no_steps),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        } else {
+                            itemsIndexed(
+                                steps,
+                                key = { index, (step, _) -> "plan-step-$index-${step.title}" },
+                            ) { index, (step, day) ->
+                                PlanStepCard(index = index + 1, step = step, day = day)
+                            }
+                        }
+                        val tips = recipe.guide?.tips.orEmpty()
+                        if (tips.isNotEmpty()) {
+                            item(key = "tips-title") {
+                                SectionTitle(stringResource(R.string.new_batch_tips))
+                            }
+                            items(tips, key = { "tip-${it.title}" }) { tip ->
+                                TipCard(title = tip.title, text = tip.text)
+                            }
+                        }
+                    }
+                    item(key = "actual") {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(
+                                1.dp,
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+                            ),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.new_batch_actual_plato),
+                                    style = MaterialTheme.typography.titleSmall,
+                                )
+                                if (plan != null) {
+                                    Text(
+                                        text = stringResource(
+                                            R.string.new_batch_actual_plato_help,
+                                            formatDecimal(plan.estimatedPlato, 1),
+                                            formatDecimal(plan.estimatedGravity, 3),
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                OutlinedTextField(
+                                    value = platoText,
+                                    onValueChange = { value ->
+                                        if (value.all { it.isDigit() || it == ',' || it == '.' || it == '-' }) {
+                                            platoText = value
+                                            validation = null
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    placeholder = {
+                                        Text(stringResource(R.string.new_batch_actual_plato_hint))
+                                    },
+                                    singleLine = true,
+                                    isError = validation == "plato",
+                                    keyboardOptions = KeyboardOptions(
+                                        keyboardType = KeyboardType.Decimal,
+                                    ),
+                                )
+                                if (validation == "plato") {
+                                    Text(
+                                        text = stringResource(R.string.new_batch_actual_invalid),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    item(key = "reminders-note") {
+                        Text(
+                            text = stringResource(R.string.new_batch_reminders_note),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
-            item(key = "blank") {
-                TemplateCard(
-                    selected = selectedRecipeId == null,
-                    title = stringResource(R.string.new_batch_blank),
-                    short = stringResource(R.string.new_batch_blank_short),
-                    meta = "",
-                    onClick = { selectRecipe(null) },
-                )
+        }
+    }
+}
+
+@Composable
+private fun StepIndicator(page: Int) {
+    val titles = listOf(
+        stringResource(R.string.new_batch_step_choose),
+        stringResource(R.string.new_batch_step_setup),
+        stringResource(R.string.new_batch_step_plan),
+    )
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.new_batch_step_progress, page + 1),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                repeat(WIZARD_PAGES) { index ->
+                    Surface(
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(4.dp),
+                        color = if (index <= page) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                        },
+                    ) {
+                        Text(text = "", modifier = Modifier.padding(vertical = 2.dp))
+                    }
+                }
             }
-            state.recipesError?.let {
-                item(key = "recipes-error") {
-                    ErrorBlock(
-                        message = stringResource(R.string.new_batch_recipes_error),
-                        onRetry = onRetryRecipes,
+            Text(
+                text = titles[page],
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SugarWashCalculatorCard(
+    guide: RecipeGuide,
+    sugarText: String,
+    onSugarChange: (String) -> Unit,
+    hydroText: String,
+    onHydroChange: (String) -> Unit,
+    plan: BatchWizardRules.SugarWashPlan?,
+    sugarError: Boolean,
+) {
+    val selectedHydro = parseLocalizedDouble(hydroText)
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+        ),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.new_batch_calc_title),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            OutlinedTextField(
+                value = sugarText,
+                onValueChange = onSugarChange,
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(stringResource(R.string.new_batch_sugar)) },
+                placeholder = { Text(stringResource(R.string.new_batch_sugar_hint)) },
+                singleLine = true,
+                isError = sugarError,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            )
+            Text(
+                text = stringResource(R.string.new_batch_hydromodule),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(guide.hydromodules, key = { it.toString() }) { option ->
+                    FilterChip(
+                        selected = selectedHydro != null &&
+                            kotlin.math.abs(selectedHydro - option) < 1e-6,
+                        onClick = { onHydroChange(compactNumber(option)) },
+                        label = {
+                            Text(
+                                stringResource(
+                                    R.string.new_batch_hydromodule_option,
+                                    compactNumber(option),
+                                ),
+                            )
+                        },
                     )
                 }
             }
-            items(state.recipes, key = { "recipe-${it.id}" }) { recipe ->
-                TemplateCard(
-                    selected = selectedRecipeId == recipe.id,
-                    title = recipe.title,
-                    short = recipe.short,
-                    meta = templateMeta(recipe),
-                    onClick = { selectRecipe(recipe) },
+            if (plan != null) {
+                PlanMetricRow(
+                    label = stringResource(R.string.new_batch_plan_water),
+                    value = stringResource(R.string.new_batch_liters, compactNumber(plan.waterL)),
+                )
+                PlanMetricRow(
+                    label = stringResource(R.string.new_batch_plan_volume),
+                    value = stringResource(
+                        R.string.new_batch_liters,
+                        compactNumber(plan.totalVolumeL),
+                    ),
+                )
+                PlanMetricRow(
+                    label = stringResource(R.string.new_batch_plan_abv),
+                    value = stringResource(
+                        R.string.new_batch_percent,
+                        formatDecimal(plan.expectedAbv, 1),
+                    ),
+                )
+                PlanMetricRow(
+                    label = stringResource(R.string.new_batch_plan_plato),
+                    value = stringResource(
+                        R.string.new_batch_plato_value,
+                        formatDecimal(plan.estimatedPlato, 1),
+                    ),
+                    secondary = stringResource(
+                        R.string.new_batch_plan_sg,
+                        formatDecimal(plan.estimatedGravity, 3),
+                    ),
+                )
+                Text(
+                    text = stringResource(R.string.new_batch_calc_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun PlanMetricRow(
+    label: String,
+    value: String,
+    secondary: String? = null,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            if (secondary != null) {
+                Text(
+                    text = secondary,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecipeIngredientsCard(recipe: RecipeTemplate) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+        ),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.new_batch_ingredients),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            if (recipe.ingredients.isEmpty()) {
+                Text(
+                    text = recipe.short,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                recipe.ingredients.forEach { ingredient ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = ingredient.name,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = ingredient.amount,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlanSummaryCard(
+    title: String,
+    recipe: RecipeTemplate?,
+    kind: BatchKind,
+    volume: Double,
+    plan: BatchWizardRules.SugarWashPlan?,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+            Text(
+                text = recipe?.let {
+                    stringResource(R.string.new_batch_review_recipe, it.title)
+                } ?: stringResource(R.string.new_batch_review_blank),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+            Text(
+                text = listOf(
+                    kindLabel(kind),
+                    stringResource(R.string.new_batch_liters, compactNumber(volume)),
+                ).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+            if (plan != null) {
+                Text(
+                    text = listOf(
+                        stringResource(R.string.new_batch_notes_sugar, compactNumber(plan.sugarKg)),
+                        stringResource(R.string.new_batch_notes_water, compactNumber(plan.waterL)),
+                        stringResource(
+                            R.string.new_batch_notes_hydro,
+                            compactNumber(plan.hydromodule),
+                        ),
+                    ).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlanStepCard(index: Int, step: RecipeStep, day: Int) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+        ),
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top,
+            ) {
+                Text(
+                    text = "$index. ${step.title}",
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = if (day == 0) {
+                        stringResource(R.string.new_batch_day_zero)
+                    } else {
+                        stringResource(R.string.new_batch_day_n, day)
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+            }
+            step.description?.takeIf { it.isNotBlank() }?.let { text ->
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TipCard(title: String, text: String) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
         }
     }
 }
@@ -247,7 +920,6 @@ private fun BatchParameters(
     }
 }
 
-
 @Composable
 private fun TemplateCard(
     selected: Boolean,
@@ -314,6 +986,9 @@ private fun templateMeta(recipe: RecipeTemplate): String {
     if (recipe.ingredients.isNotEmpty()) {
         parts += stringResource(R.string.new_batch_ingredients_count, recipe.ingredients.size)
     }
+    if (recipe.guide?.kind == "sugar-wash") {
+        parts += stringResource(R.string.new_batch_meta_calculator)
+    }
     val volume = recipe.expected.volume ?: recipe.volume
     val abv = recipe.expected.abv
     parts += if (abv != null && abv > 0) {
@@ -327,3 +1002,17 @@ private fun templateMeta(recipe: RecipeTemplate): String {
     }
     return parts.joinToString(" · ")
 }
+
+private fun List<RecipeStep>.withDayOffsets(): List<Pair<RecipeStep, Int>> {
+    var day = 0
+    return map { step ->
+        day += step.afterDays
+        step to day
+    }
+}
+
+private fun compactNumber(value: Double): String =
+    formatDecimal(value, 2).trimEnd('0').trimEnd(',')
+
+private fun stringResourceText(format: String, vararg args: Any): String =
+    String.format(java.util.Locale.forLanguageTag("ru"), format, *args)

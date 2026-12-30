@@ -74,6 +74,47 @@ class RecipeLoaderTest {
     }
 
     @Test
+    fun parserReadsStepDescriptionAndSugarWashGuide() {
+        val file = temp.newFile("sugar.json").apply {
+            writeText(
+                """
+                {
+                  "id": "sugar",
+                  "title": "Сахарная брага",
+                  "short": "Описание",
+                  "type": "distillate",
+                  "volume": 25,
+                  "guide": {
+                    "kind": "sugar-wash",
+                    "sugar": { "default": 6, "min": 0.5, "max": 50 },
+                    "hydromodules": [3, 3.5, 4],
+                    "defaultHydromodule": 3.5,
+                    "tips": [{ "title": "Дрожжи", "text": "Берите спиртовые" }]
+                  },
+                  "steps": [
+                    { "title": "Закладка", "afterDays": 0, "description": "Растворите сахар" },
+                    { "title": "Замер", "afterDays": 4, "description": "Измерьте плотность" }
+                  ]
+                }
+                """.trimIndent(),
+            )
+        }
+
+        val recipe = RecipeLoader.parse(file)
+
+        assertEquals("Растворите сахар", recipe.steps[0].description)
+        assertEquals("Измерьте плотность", recipe.steps[1].description)
+        val guide = recipe.guide!!
+        assertEquals("sugar-wash", guide.kind)
+        assertEquals(6.0, guide.sugarDefaultKg, 1e-9)
+        assertEquals(0.5, guide.sugarMinKg, 1e-9)
+        assertEquals(50.0, guide.sugarMaxKg, 1e-9)
+        assertEquals(listOf(3.0, 3.5, 4.0), guide.hydromodules)
+        assertEquals(3.5, guide.defaultHydromodule, 1e-9)
+        assertEquals("Дрожжи", guide.tips.single().title)
+    }
+
+    @Test
     fun loaderRejectsDuplicateRecipeIds() {
         val root = temp.newFolder("content")
         val directory = File(root, "recipes").apply { mkdirs() }

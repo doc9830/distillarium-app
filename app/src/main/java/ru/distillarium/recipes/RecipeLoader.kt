@@ -62,6 +62,7 @@ object RecipeLoader {
                 title = stepTitle,
                 afterDays = afterDays,
                 wikiId = step.string("wikiId"),
+                description = step.string("description"),
             )
         }
         require(steps.isNotEmpty()) { "В рецепте ${file.name} нет шагов" }
@@ -85,6 +86,53 @@ object RecipeLoader {
                 RecipeIngredient(name, amount)
             },
             steps = steps,
+            guide = root.objectOrNull("guide")?.let { parseGuide(it, file.name) },
+        )
+    }
+
+    private fun parseGuide(raw: JsonObject, fileName: String): RecipeGuide? {
+        val kind = raw.string("kind")
+            ?: throw IllegalArgumentException("В рецепте $fileName у guide нет kind")
+        if (kind != "sugar-wash") return null
+        val sugar = raw.objectOrNull("sugar")
+            ?: throw IllegalArgumentException("В рецепте $fileName у guide нет sugar")
+        val sugarDefault = sugar.number("default")
+            ?: throw IllegalArgumentException("В рецепте $fileName нет guide.sugar.default")
+        val sugarMin = sugar.number("min")
+            ?: throw IllegalArgumentException("В рецепте $fileName нет guide.sugar.min")
+        val sugarMax = sugar.number("max")
+            ?: throw IllegalArgumentException("В рецепте $fileName нет guide.sugar.max")
+        require(sugarMin > 0 && sugarMax >= sugarMin && sugarDefault in sugarMin..sugarMax) {
+            "В рецепте $fileName некорректный диапазон guide.sugar"
+        }
+        val hydromodules = raw.array("hydromodules").mapNotNull { element ->
+            (element as? JsonPrimitive)?.doubleOrNull
+        }
+        require(hydromodules.isNotEmpty() && hydromodules.all { it > 0 }) {
+            "В рецепте $fileName guide.hydromodules должен содержать положительные числа"
+        }
+        val defaultHydromodule = raw.number("defaultHydromodule")
+            ?: throw IllegalArgumentException("В рецепте $fileName нет guide.defaultHydromodule")
+        require(defaultHydromodule in hydromodules) {
+            "В рецепте $fileName guide.defaultHydromodule не входит в hydromodules"
+        }
+        val tips = raw.array("tips").mapIndexed { index, element ->
+            val tip = element as? JsonObject
+                ?: throw IllegalArgumentException("В рецепте $fileName guide.tips[$index] не объект")
+            val tipTitle = tip.string("title")
+                ?: throw IllegalArgumentException("В рецепте $fileName у совета ${index + 1} нет title")
+            val tipText = tip.string("text")
+                ?: throw IllegalArgumentException("В рецепте $fileName у совета ${index + 1} нет text")
+            RecipeTip(tipTitle, tipText)
+        }
+        return RecipeGuide(
+            kind = kind,
+            sugarDefaultKg = sugarDefault,
+            sugarMinKg = sugarMin,
+            sugarMaxKg = sugarMax,
+            hydromodules = hydromodules.distinct(),
+            defaultHydromodule = defaultHydromodule,
+            tips = tips,
         )
     }
 

@@ -27,8 +27,8 @@ class EmbeddedWikiTest {
         )
         val library = WikiLoader.load(File(temp.root, "files/content/current"))
 
-        assertEquals("2026.10.16", library.contentVersion)
-        assertEquals(13, library.articles.size)
+        assertEquals("2026.12.30", library.contentVersion)
+        assertEquals(14, library.articles.size)
         assertEquals(4, library.roots.size)
         assertEquals(
             listOf("Самогоноварение", "Виноделие", "Пивоварение", "Оборудование"),

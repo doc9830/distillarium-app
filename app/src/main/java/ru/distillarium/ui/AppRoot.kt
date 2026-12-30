@@ -168,8 +168,8 @@ fun DistillariumRoot(
                 NewBatchScreen(
                     state = batches,
                     onBack = ::closeRoute,
-                    onCreate = { recipe, title, kind, volume ->
-                        batchesViewModel.createBatch(recipe, title, kind, volume) { id ->
+                    onCreate = { request ->
+                        batchesViewModel.createBatch(request) { id ->
                             tabName = RootTab.Batches.name
                             routeStack = batchRoute(id)
                         }

@@ -15,6 +15,7 @@ import ru.distillarium.batches.BatchKind
 import ru.distillarium.batches.BatchRules
 import ru.distillarium.batches.BatchStatus
 import ru.distillarium.batches.JournalKind
+import ru.distillarium.batches.NewBatchRequest
 import ru.distillarium.calculators.CalcResult
 import ru.distillarium.calculators.Calculator
 import ru.distillarium.recipes.RecipeTemplate
@@ -110,20 +111,32 @@ class BatchesViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun createBatch(
-        recipe: RecipeTemplate?,
-        title: String,
-        kind: BatchKind,
-        volume: Double,
+        request: NewBatchRequest,
         onCreated: (Long) -> Unit,
     ) {
         if (_state.value.busy) return
         viewModelScope.launch {
             _state.update { it.copy(busy = true, error = null) }
             try {
-                val id = if (recipe == null) {
-                    repository.createBlank(title, kind, volume)
+                val id = if (request.recipe == null) {
+                    repository.createBlank(
+                        title = request.title,
+                        kind = request.kind,
+                        volume = request.volume,
+                        notes = request.notes,
+                        initialGravity = request.initialGravity,
+                        initialNote = request.initialNote,
+                    )
                 } else {
-                    repository.createFromRecipe(recipe, title, kind, volume)
+                    repository.createFromRecipe(
+                        recipe = request.recipe,
+                        title = request.title,
+                        kind = request.kind,
+                        volume = request.volume,
+                        notes = request.notes,
+                        initialGravity = request.initialGravity,
+                        initialNote = request.initialNote,
+                    )
                 }
                 _state.update { it.copy(selectedId = id) }
                 reloadAll()

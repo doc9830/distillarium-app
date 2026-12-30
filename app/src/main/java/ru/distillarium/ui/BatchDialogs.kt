@@ -21,6 +21,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import ru.distillarium.R
+import ru.distillarium.batches.BatchWizardRules
 import ru.distillarium.batches.JournalKind
 
 fun parseLocalizedDouble(value: String): Double? =
@@ -85,6 +86,7 @@ fun MeasurementDialog(
     onConfirm: (Double, Double?, String?) -> Unit,
 ) {
     var gravityText by remember { mutableStateOf("") }
+    var usePlato by remember { mutableStateOf(false) }
     var tempText by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     var invalid by remember { mutableStateOf(false) }
@@ -93,18 +95,60 @@ fun MeasurementDialog(
         title = { Text(stringResource(R.string.dialog_measurement_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = usePlato,
+                        onClick = {
+                            if (!usePlato) {
+                                usePlato = true
+                                gravityText = ""
+                                invalid = false
+                            }
+                        },
+                        label = { Text(stringResource(R.string.dialog_measurement_unit_plato)) },
+                    )
+                    FilterChip(
+                        selected = !usePlato,
+                        onClick = {
+                            if (usePlato) {
+                                usePlato = false
+                                gravityText = ""
+                                invalid = false
+                            }
+                        },
+                        label = { Text(stringResource(R.string.dialog_measurement_unit_sg)) },
+                    )
+                }
                 OutlinedTextField(
                     value = gravityText,
                     onValueChange = { value ->
-                        if (value.all { it.isDigit() || it == ',' || it == '.' }) {
+                        if (value.all { it.isDigit() || it == ',' || it == '.' || it == '-' }) {
                             gravityText = value
                             invalid = false
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(R.string.dialog_measurement_gravity)) },
+                    label = {
+                        Text(
+                            stringResource(
+                                if (usePlato) {
+                                    R.string.dialog_measurement_gravity_plato
+                                } else {
+                                    R.string.dialog_measurement_gravity
+                                },
+                            ),
+                        )
+                    },
                     placeholder = {
-                        Text(stringResource(R.string.dialog_measurement_gravity_hint))
+                        Text(
+                            stringResource(
+                                if (usePlato) {
+                                    R.string.dialog_measurement_gravity_plato_hint
+                                } else {
+                                    R.string.dialog_measurement_gravity_hint
+                                },
+                            ),
+                        )
                     },
                     singleLine = true,
                     isError = invalid,
@@ -146,7 +190,12 @@ fun MeasurementDialog(
         confirmButton = {
             TextButton(
                 onClick = {
-                    val gravity = parseLocalizedDouble(gravityText)
+                    val entered = parseLocalizedDouble(gravityText)
+                    val gravity = if (usePlato) {
+                        entered?.let(BatchWizardRules::gravityFromPlato)
+                    } else {
+                        entered
+                    }
                     val temp = tempText.takeIf { it.isNotBlank() }?.let(::parseLocalizedDouble)
                     val tempValid = tempText.isBlank() ||
                         (temp != null && temp in -10.0..60.0)

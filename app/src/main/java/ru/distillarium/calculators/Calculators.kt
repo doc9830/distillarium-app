@@ -153,7 +153,7 @@ data class Calculator(
  * этанола. ABV переводится в массовую долю численно, поэтому объёмная крепость
  * и плотность согласованы между собой, а не берутся из двух разных таблиц.
  */
-private object CalcMath {
+internal object CalcMath {
     const val ETHANOL_DENSITY = 0.78934
     const val WATER_DENSITY = 0.9982
 
@@ -238,6 +238,17 @@ private object CalcMath {
 
     fun platoFromSg(sg: Double): Double =
         -616.868 + 1111.14 * sg - 630.272 * sg * sg + 135.997 * sg * sg * sg
+
+    /** Обратное к platoFromSg: плотность по содержанию сухих веществ в °Plato. */
+    fun sgFromPlato(plato: Double): Double {
+        var low = 0.8
+        var high = 1.4
+        repeat(80) {
+            val middle = (low + high) / 2.0
+            if (platoFromSg(middle) < plato) low = middle else high = middle
+        }
+        return (low + high) / 2.0
+    }
 
     // Кипение при 760 мм рт. ст. по объёмной крепости.
     private val boilingAbv = doubleArrayOf(

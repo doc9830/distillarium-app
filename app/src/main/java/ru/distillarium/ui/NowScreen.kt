@@ -79,6 +79,11 @@ fun NowScreen(
         .flatMap { details -> details.steps.map { details to it } }
         .filter { (_, step) -> !step.isDone && step.dueAt <= endOfToday }
         .sortedBy { (_, step) -> step.dueAt }
+    val upcomingTasks = active
+        .flatMap { details -> details.steps.map { details to it } }
+        .filter { (_, step) -> !step.isDone && step.dueAt > endOfToday }
+        .sortedBy { (_, step) -> step.dueAt }
+        .take(6)
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -185,6 +190,21 @@ fun NowScreen(
                         now = now,
                         onOpen = { onOpenBatch(details.batch.id) },
                         onComplete = { onCompleteStep(step) },
+                    )
+                }
+            }
+
+            if (upcomingTasks.isNotEmpty()) {
+                item(key = "upcoming-title") {
+                    SectionTitle(stringResource(R.string.now_upcoming_title))
+                }
+                items(upcomingTasks, key = { (_, step) -> "upcoming-${step.id}" }) {
+                        (details, step) ->
+                    UpcomingTaskCard(
+                        details = details,
+                        step = step,
+                        now = now,
+                        onOpen = { onOpenBatch(details.batch.id) },
                     )
                 }
             }
@@ -369,6 +389,40 @@ private fun TaskCard(
             TextButton(onClick = onComplete) {
                 Text(stringResource(R.string.now_mark_done))
             }
+        }
+    }
+}
+
+@Composable
+private fun UpcomingTaskCard(
+    details: BatchDetails,
+    step: BatchStep,
+    now: Long,
+    onOpen: () -> Unit,
+) {
+    Card(
+        onClick = onOpen,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Text(
+                text = details.batch.title,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(text = step.title, style = MaterialTheme.typography.titleSmall)
+            StepDueText(step = step, now = now)
         }
     }
 }

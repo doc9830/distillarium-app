@@ -45,6 +45,7 @@ class UserDatabase(context: Context) :
                 due_at INTEGER NOT NULL,
                 done_at INTEGER,
                 wiki_id TEXT,
+                description TEXT,
                 position INTEGER NOT NULL DEFAULT 0
             )
             """.trimIndent(),
@@ -126,9 +127,16 @@ class UserDatabase(context: Context) :
             )
             db.execSQL("CREATE INDEX idx_calcs_batch ON calcs_saved(batch_id, at)")
         }
+        if (oldVersion < 3) {
+            db.execSQL("ALTER TABLE batch_steps ADD COLUMN description TEXT")
+        }
     }
 
-    fun insertBatch(batch: Batch, steps: List<BatchStep>): Long {
+    fun insertBatch(
+        batch: Batch,
+        steps: List<BatchStep>,
+        initialMeasurement: Measurement? = null,
+    ): Long {
         val db = writableDatabase
         db.beginTransaction()
         return try {
@@ -138,6 +146,20 @@ class UserDatabase(context: Context) :
                     "batch_steps",
                     null,
                     step.toValues(batchId).apply { put("position", index) },
+                )
+            }
+            if (initialMeasurement != null) {
+                db.insertOrThrow(
+                    "measurements",
+                    null,
+                    ContentValues().apply {
+                        put("batch_id", batchId)
+                        put("at", initialMeasurement.at)
+                        put("gravity", initialMeasurement.gravity)
+                        put("temp", initialMeasurement.temp)
+                        put("abv_calc", 0.0)
+                        put("note", initialMeasurement.note)
+                    },
                 )
             }
             db.setTransactionSuccessful()
@@ -407,8 +429,8 @@ class UserDatabase(context: Context) :
 
     fun dueReminders(now: Long): List<DueReminder> {
         val sql = """
-            SELECT s.id, s.batch_id, s.title, s.due_at, s.done_at, s.wiki_id, s.position,
-                   b.title AS batch_title
+            SELECT s.id, s.batch_id, s.title, s.due_at, s.done_at, s.wiki_id, s.description,
+                   s.position, b.title AS batch_title
             FROM batch_steps s
             JOIN batches b ON b.id = s.batch_id
             WHERE s.done_at IS NULL
@@ -476,6 +498,7 @@ class UserDatabase(context: Context) :
         put("due_at", dueAt)
         put("done_at", doneAt)
         put("wiki_id", wikiId)
+        put("description", description)
         put("position", position)
     }
 
@@ -500,6 +523,7 @@ class UserDatabase(context: Context) :
         dueAt = getLong(getColumnIndexOrThrow("due_at")),
         doneAt = getLongOrNull("done_at"),
         wikiId = getStringOrNull("wiki_id"),
+        description = getStringOrNull("description"),
         position = getInt(getColumnIndexOrThrow("position")),
     )
 
@@ -549,7 +573,7 @@ class UserDatabase(context: Context) :
 
     private companion object {
         const val NAME = "user.db"
-        const val VERSION = 2
+        const val VERSION = 3
     }
 }
 

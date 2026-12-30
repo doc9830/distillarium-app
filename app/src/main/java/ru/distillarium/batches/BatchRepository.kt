@@ -40,6 +40,9 @@ class BatchRepository(
         title: String,
         kind: BatchKind,
         volume: Double,
+        notes: String? = null,
+        initialGravity: Double? = null,
+        initialNote: String? = null,
     ): Long = withContext(Dispatchers.IO) {
         mutex.withLock {
             val startedAt = clock()
@@ -51,6 +54,7 @@ class BatchRepository(
                     title = step.title,
                     dueAt = dueDates[index],
                     wikiId = step.wikiId,
+                    description = step.description,
                     position = index,
                 )
             }
@@ -61,6 +65,9 @@ class BatchRepository(
                 startedAt = startedAt,
                 recipeId = recipe.id,
                 steps = steps,
+                notes = notes,
+                initialGravity = initialGravity,
+                initialNote = initialNote,
             )
         }
     }
@@ -69,6 +76,9 @@ class BatchRepository(
         title: String,
         kind: BatchKind,
         volume: Double,
+        notes: String? = null,
+        initialGravity: Double? = null,
+        initialNote: String? = null,
     ): Long = withContext(Dispatchers.IO) {
         mutex.withLock {
             insertBatch(
@@ -78,6 +88,9 @@ class BatchRepository(
                 startedAt = clock(),
                 recipeId = null,
                 steps = emptyList(),
+                notes = notes,
+                initialGravity = initialGravity,
+                initialNote = initialNote,
             )
         }
     }
@@ -101,6 +114,7 @@ class BatchRepository(
                     title = step.title,
                     dueAt = dueDates[index],
                     wikiId = step.wikiId,
+                    description = step.description,
                     position = index,
                 )
             }
@@ -111,6 +125,7 @@ class BatchRepository(
                 startedAt = startedAt,
                 recipeId = source.recipeId,
                 steps = steps,
+                notes = source.notes,
             )
         }
     }
@@ -287,11 +302,30 @@ class BatchRepository(
         startedAt: Long,
         recipeId: String?,
         steps: List<BatchStep>,
+        notes: String? = null,
+        initialGravity: Double? = null,
+        initialNote: String? = null,
     ): Long {
         require(title.isNotBlank()) { "Название партии не может быть пустым" }
         require(volume > 0) { "Объём должен быть больше нуля" }
+        if (initialGravity != null) {
+            require(initialGravity in 0.800..1.300) {
+                "Плотность должна быть от 0,800 до 1,300"
+            }
+        }
         val now = clock()
         val stage = steps.minByOrNull { it.dueAt }?.title.orEmpty()
+        val initialMeasurement = initialGravity?.let { gravity ->
+            Measurement(
+                id = 0,
+                batchId = 0,
+                at = startedAt,
+                gravity = gravity,
+                temp = null,
+                abvCalc = 0.0,
+                note = initialNote?.trim()?.takeIf { it.isNotEmpty() },
+            )
+        }
         return database.insertBatch(
             Batch(
                 id = 0,
@@ -300,12 +334,14 @@ class BatchRepository(
                 volume = volume,
                 startedAt = startedAt,
                 stage = stage,
+                notes = notes?.trim()?.takeIf { it.isNotEmpty() },
                 recipeId = recipeId,
                 status = BatchStatus.Active,
                 createdAt = now,
                 updatedAt = now,
             ),
             steps,
+            initialMeasurement,
         )
     }
 

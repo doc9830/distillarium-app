@@ -1,10 +1,10 @@
 {
-  "contentVersion": "2026.10.16",
+  "contentVersion": "2026.12.30",
   "schemaVersion": 1,
-  "minAppVersion": "1.0.4",
-  "released": "2026-10-19",
-  "packSize": 49762,
-  "packSha256": "7388253a10aa094a3d89ed0f8260254f83492df5b198b7e0051ef0d7fc0a39da",
+  "minAppVersion": "1.1.0",
+  "released": "2026-12-30",
+  "packSize": 62064,
+  "packSha256": "1e3663b69bf2a06939b9714d3a69561a8ae1cde3d76e7202f98ec0c0555db617",
   "files": [
     {
       "path": "calculators.json",
@@ -13,38 +13,38 @@
     },
     {
       "path": "recipes/apple-wine-sweet.json",
-      "sha256": "3c916e1a54103e1cf12c57a107ebcdb4c37ddb97e3eb65dd4aa1f8f95b72bee9",
-      "size": 1827
+      "sha256": "5566e886f10570f39eab1026a1f1b0021d17daba639b42cdab600717346190b2",
+      "size": 5650
     },
     {
       "path": "recipes/cider-25.json",
-      "sha256": "bed6137d4892aa14cc49fa582e48bff960d0c278f2d8c60f550d0d36d75bc1cb",
-      "size": 1619
+      "sha256": "60eb85cc745fd74ff2cc00f97c600c0c19ca0b64a1674028be664c08a23dbea2",
+      "size": 4645
     },
     {
       "path": "recipes/sugar-wash-classic.json",
-      "sha256": "dc544bb0fd9345c5c7dc2f6c2b925c667d3b855525ad3e9e5b66fcf28ac4acc9",
-      "size": 1278
+      "sha256": "ec676849eeabb181aa49e17bf5eddb00e34f59e19e35cf9c82f178bb37b5d757",
+      "size": 7161
     },
     {
       "path": "recipes/sugar-wash-spirit-yeast.json",
-      "sha256": "fe49a9e6b94e903866513cdc2ad3b0083c65a141d1e8cdff2ca511d23225f42b",
-      "size": 1384
+      "sha256": "675247de036f1de2ff879ee09531aa7d931257e6208a271052873a6364e40f9b",
+      "size": 6081
     },
     {
       "path": "recipes/sugar-wash-turbo.json",
-      "sha256": "686d4fb3d6e48bc4b155249dd31db944ee68ec87f618fbfc22e7a67e88593240",
-      "size": 1186
+      "sha256": "bb474d9ba3864408b49eae1ecb87952c0b24ac5501e264cc300b1dc041f975ac",
+      "size": 5824
     },
     {
       "path": "recipes/wheat-sour-starter.json",
-      "sha256": "25191dea4dfc3c10616f7f6c619848954a14972789b7576df188763bf365d9db",
-      "size": 1213
+      "sha256": "0d64504715dd8b4f9cba4e54f578ce96894c9a3b7fe641fdef6fe62c4bf1c53f",
+      "size": 3386
     },
     {
       "path": "recipes/wine-to-distillate.json",
-      "sha256": "73b4000f33ed220c55025c09713c5642c0005051752198e62bb3b7a25309334d",
-      "size": 1204
+      "sha256": "5b0677fcd331fa14509d039e2badf760091686baaa69fdb2d64ca33e57d3eb60",
+      "size": 3793
     },
     {
       "path": "redirects.json",
@@ -83,13 +83,13 @@
     },
     {
       "path": "search/index.json",
-      "sha256": "5ef3fae1095d40ac2d3f69285fa318487014a2709938372d9944f02531395764",
-      "size": 46159
+      "sha256": "3e02fa334cd9b34c1dc0ed3b1bd7b65744a5c7016baa7bc3d5ac2b65b7306814",
+      "size": 52279
     },
     {
       "path": "tree.json",
-      "sha256": "e5477740a03260880c4ef1fdd54d497ca6a2dc2bcf962d1b4120c42f54d484f8",
-      "size": 5695
+      "sha256": "cfbde31375e6da5129460d959d05b40a757689f5399c2dbeee56921d9e31e694",
+      "size": 5767
     },
     {
       "path": "wiki/articles/areometr-saharomer.md",
@@ -133,8 +133,8 @@
     },
     {
       "path": "wiki/articles/pervaya-peregonka-na-pryamotochnom-apparate.md",
-      "sha256": "01e822330318caa4db82648e3ac58982136860b24d497a68fe7aec665094062e",
-      "size": 3221
+      "sha256": "fb93c191982e66ddc5d62ac0b048bddd12222fb508384334214a01e44609eefc",
+      "size": 3394
     },
     {
       "path": "wiki/articles/refraktometr.md",
@@ -155,9 +155,14 @@
       "path": "wiki/articles/termometr.md",
       "sha256": "9499fcc3051a35fa52e156a5076b73eea7ca48f2c41157d2690053e80a8c91de",
       "size": 3125
+    },
+    {
+      "path": "wiki/articles/vtoraya-peregonka-na-pryamotochnom-apparate.md",
+      "sha256": "752df527c0e54ab2da72190d8b3c0e89a2acfdeeb396c29956441028f11b3ca8",
+      "size": 6003
     }
   ],
   "searchIndex": "search/index.json",
-  "searchIndexSha256": "5ef3fae1095d40ac2d3f69285fa318487014a2709938372d9944f02531395764",
+  "searchIndexSha256": "3e02fa334cd9b34c1dc0ed3b1bd7b65744a5c7016baa7bc3d5ac2b65b7306814",
   "redirects": "redirects.json"
 }

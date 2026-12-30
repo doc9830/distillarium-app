@@ -1,6 +1,7 @@
 package ru.distillarium.batches
 
 import ru.distillarium.calculators.CalcResult
+import ru.distillarium.recipes.RecipeTemplate
 
 /** Тип продукта. Хранится строкой, чтобы старые версии не ломали чтение. */
 enum class BatchKind(val storage: String) {
@@ -60,10 +61,22 @@ data class BatchStep(
     val dueAt: Long,
     val doneAt: Long? = null,
     val wikiId: String? = null,
+    val description: String? = null,
     val position: Int = 0,
 ) {
     val isDone: Boolean get() = doneAt != null
 }
+
+/** Запрос на создание партии из мастера: параметры и необязательный начальный замер. */
+data class NewBatchRequest(
+    val recipe: RecipeTemplate?,
+    val title: String,
+    val kind: BatchKind,
+    val volume: Double,
+    val notes: String? = null,
+    val initialGravity: Double? = null,
+    val initialNote: String? = null,
+)
 
 data class Measurement(
     val id: Long,

@@ -57,6 +57,7 @@ import ru.distillarium.batches.BatchDetails
 import ru.distillarium.batches.BatchRules
 import ru.distillarium.batches.BatchStatus
 import ru.distillarium.batches.BatchStep
+import ru.distillarium.batches.BatchWizardRules
 import ru.distillarium.batches.DateText
 import ru.distillarium.batches.JournalKind
 import ru.distillarium.batches.Measurement
@@ -572,6 +573,13 @@ private fun StepRow(
                         MaterialTheme.colorScheme.onSurface
                     },
                 )
+                step.description?.takeIf { it.isNotBlank() }?.let { description ->
+                    Text(
+                        text = description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 if (step.isDone) {
                     Text(
                         text = stringResource(R.string.batch_step_done),
@@ -778,6 +786,7 @@ private fun MeasurementChart(measurements: List<Measurement>) {
 
 @Composable
 private fun MeasurementRow(measurement: Measurement) {
+    val plato = BatchWizardRules.plato(measurement.gravity)
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
@@ -799,8 +808,9 @@ private fun MeasurementRow(measurement: Measurement) {
                 )
                 Text(
                     text = stringResource(
-                        R.string.batch_gravity,
+                        R.string.batch_gravity_plato,
                         formatDecimal(measurement.gravity, 3),
+                        formatDecimal(plato, 1),
                     ),
                     style = MaterialTheme.typography.titleSmall,
                 )
