@@ -4,6 +4,13 @@ import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.max
 import ru.distillarium.calculators.CalcMath
+import ru.distillarium.recipes.BeerGuide
+import ru.distillarium.recipes.BeerHopAddition
+import ru.distillarium.recipes.BeerMaltAmount
+import ru.distillarium.recipes.BeerPreset
+import ru.distillarium.recipes.GrainGuide
+import ru.distillarium.recipes.GrainItem
+import ru.distillarium.recipes.GrainScheme
 import ru.distillarium.recipes.RecipeGuide
 import ru.distillarium.recipes.RecipeStep
 import ru.distillarium.recipes.RecipeStepVariant
@@ -50,7 +57,41 @@ object BatchWizardRules {
         val sweetenSugarKg: Double,
         val fortifySpiritL: Double?,
         val fortifyTargetAbv: Double?,
+        val carbonationSugarKg: Double,
+        val sparkling: Boolean,
         val vesselL: Double,
+    )
+
+    data class GrainPlan(
+        val grain: GrainItem,
+        val amountKg: Double,
+        val hydromodule: Double,
+        val waterL: Double,
+        val totalVolumeL: Double,
+        val starchKg: Double,
+        val sugarKg: Double,
+        val expectedAbv: Double,
+        val estimatedGravity: Double,
+        val estimatedPlato: Double,
+        val vesselL: Double,
+        val scheme: GrainScheme,
+    )
+
+    data class BeerPlan(
+        val preset: BeerPreset,
+        val volumeL: Double,
+        val efficiencyPct: Double,
+        val attenuationPct: Double,
+        val totalMaltKg: Double,
+        val totalHopGrams: Double,
+        val og: Double,
+        val fg: Double,
+        val expectedAbv: Double,
+        val srm: Double,
+        val ebc: Double,
+        val ibu: Double,
+        val mashWaterL: Double,
+        val spargeWaterL: Double,
     )
 
     fun sugarWash(sugarKg: Double, hydromodule: Double): SugarWashPlan {
@@ -150,6 +191,8 @@ object BatchWizardRules {
             require(guide.spiritAbv > target) { "Крепость спирта для крепления слишком низкая" }
             max(0.0, finalVolumeL * (target - expectedAbv) / (guide.spiritAbv - target))
         }
+        val carbonationSugarKg = finalVolumeL * style.carbonationSugarGPerL / 1000.0
+        val sparkling = style.carbonationSugarGPerL > 0
         val headroom = if (onSkins) 1.30 else 1.15
         val vesselL = ceil(finalVolumeL * headroom / 5.0) * 5.0
         return WinePlan(
@@ -170,7 +213,108 @@ object BatchWizardRules {
             sweetenSugarKg = sweetenSugarKg,
             fortifySpiritL = fortifySpiritL,
             fortifyTargetAbv = fortifyTarget,
+            carbonationSugarKg = carbonationSugarKg,
+            sparkling = sparkling,
             vesselL = vesselL,
+        )
+    }
+
+    fun grain(
+        guide: GrainGuide,
+        grainId: String,
+        amountKg: Double,
+        hydromodule: Double,
+        schemeId: String,
+    ): GrainPlan {
+        val grain = guide.grains.firstOrNull { it.id == grainId }
+            ?: throw IllegalArgumentException("Зерно не выбрано")
+        val scheme = guide.schemes.firstOrNull { it.id == schemeId }
+            ?: throw IllegalArgumentException("Схема затора не выбрана")
+        require(amountKg.isFinite() && amountKg > 0) { "Масса зерна должна быть больше нуля" }
+        require(hydromodule.isFinite() && hydromodule > 0) { "Гидромодуль должен быть больше нуля" }
+        val water = amountKg * hydromodule
+        val total = water + amountKg * 0.35
+        val starch = amountKg * grain.starchPct / 100.0
+        val sugar = starch * 1.05
+        val theoreticalPlato = sugar / (water + sugar) * 100.0
+        val gravity = gravityFromPlato(theoreticalPlato)
+        val vessel = ceil(total * 1.25 / 5.0) * 5.0
+        return GrainPlan(
+            grain = grain,
+            amountKg = amountKg,
+            hydromodule = hydromodule,
+            waterL = water,
+            totalVolumeL = total,
+            starchKg = starch,
+            sugarKg = sugar,
+            expectedAbv = sugar * ALCOHOL_L_PER_KG / total * 100.0,
+            estimatedGravity = gravity,
+            estimatedPlato = plato(gravity),
+            vesselL = vessel,
+            scheme = scheme,
+        )
+    }
+
+    fun beer(
+        guide: BeerGuide,
+        presetId: String,
+        maltAmounts: Map<String, Double>,
+        hopAdditions: List<BeerHopAddition>,
+        volumeL: Double,
+        efficiencyPct: Double,
+        attenuationPct: Double,
+    ): BeerPlan {
+        val preset = guide.presets.firstOrNull { it.id == presetId }
+            ?: throw IllegalArgumentException("Стиль пива не выбран")
+        require(volumeL.isFinite() && volumeL > 0) { "Объём должен быть больше нуля" }
+        require(efficiencyPct.isFinite() && efficiencyPct in 30.0..100.0) {
+            "КПД должен быть в пределах 30–100 %"
+        }
+        require(attenuationPct.isFinite() && attenuationPct in 30.0..100.0) {
+            "Сбраживаемость должна быть в пределах 30–100 %"
+        }
+        val malts = maltAmounts.filterValues { it > 0.0 }
+        val totalMaltKg = malts.values.sum()
+        require(totalMaltKg > 0) { "Нужен хотя бы один солод" }
+        var points = 0.0
+        var colorWeighted = 0.0
+        malts.forEach { (maltId, kg) ->
+            val malt = guide.malts.firstOrNull { it.id == maltId }
+                ?: throw IllegalArgumentException("Неизвестный солод: $maltId")
+            points += kg * malt.potential
+            colorWeighted += kg * malt.colorEbc
+        }
+        val og = 1.0 + points * 8.3454 * efficiencyPct / 100.0 / volumeL / 1000.0
+        val fg = 1.0 + (og - 1.0) * (1.0 - attenuationPct / 100.0)
+        val abv = (og - fg) * 131.25
+        val mcu = colorWeighted / volumeL * 4.2362
+        val srm = if (mcu > 0) 1.4922 * Math.pow(mcu, 0.6859) else 0.0
+        val ebc = srm * 1.97
+        var ibu = 0.0
+        hopAdditions.filter { it.grams > 0 && it.minutes >= 0 }.forEach { addition ->
+            val hop = guide.hops.firstOrNull { it.id == addition.hopId }
+                ?: throw IllegalArgumentException("Неизвестный хмель: ${addition.hopId}")
+            val bigness = 1.65 * Math.pow(0.000125, og - 1.0)
+            val utilization = (1.0 - Math.exp(-0.04 * addition.minutes)) / 4.15 * bigness
+            ibu += addition.grams * hop.alphaPct / 100.0 * utilization * 1000.0 / volumeL
+        }
+        val mashWater = totalMaltKg * 3.0
+        val sparge = max(0.0, volumeL * 1.1 + totalMaltKg * 0.8 - mashWater)
+        return BeerPlan(
+            preset = preset,
+            volumeL = volumeL,
+            efficiencyPct = efficiencyPct,
+            attenuationPct = attenuationPct,
+            totalMaltKg = totalMaltKg,
+            totalHopGrams = hopAdditions.sumOf { it.grams },
+            og = og,
+            fg = fg,
+            expectedAbv = abv,
+            srm = srm,
+            ebc = ebc,
+            ibu = ibu,
+            mashWaterL = mashWater,
+            spargeWaterL = sparge,
         )
     }
 
@@ -229,6 +373,8 @@ object BatchWizardRules {
             yeastId = yeastId,
             styleId = null,
             baseMode = null,
+            schemeId = null,
+            presetId = null,
             onSkins = null,
         )
     }
@@ -265,6 +411,7 @@ object BatchWizardRules {
             "{sweetenSugar}" to compact(plan.sweetenSugarKg),
             "{fortifySpirit}" to compact(plan.fortifySpiritL ?: 0.0),
             "{fortifyTarget}" to compact(plan.fortifyTargetAbv ?: 0.0),
+            "{carbonationSugar}" to compact(plan.carbonationSugarKg),
             "{product}" to (productName?.takeIf { it.isNotBlank() } ?: "выбранные винные дрожжи"),
         )
         return resolve(
@@ -274,7 +421,76 @@ object BatchWizardRules {
             yeastId = yeastId,
             styleId = plan.style.id,
             baseMode = plan.base.mode,
+            schemeId = null,
+            presetId = null,
             onSkins = plan.onSkins,
+        )
+    }
+
+    fun resolveGrainSteps(
+        guide: RecipeGuide?,
+        steps: List<RecipeStep>,
+        plan: GrainPlan?,
+        yeastId: String?,
+        productName: String?,
+    ): List<RecipeStep> {
+        if (guide == null || plan == null) return steps
+        val replacements = mapOf(
+            "{grain}" to plan.grain.title,
+            "{grainAmount}" to compact(plan.amountKg),
+            "{hydromodule}" to compact(plan.hydromodule),
+            "{water}" to compact(plan.waterL),
+            "{total}" to compact(plan.totalVolumeL),
+            "{vessel}" to compact(plan.vesselL),
+            "{scheme}" to plan.scheme.title,
+            "{product}" to (productName?.takeIf { it.isNotBlank() } ?: "выбранные дрожжи"),
+        )
+        return resolve(
+            guide = guide,
+            steps = steps,
+            replacements = replacements,
+            yeastId = yeastId,
+            styleId = null,
+            baseMode = null,
+            schemeId = plan.scheme.id,
+            presetId = null,
+            onSkins = null,
+        )
+    }
+
+    fun resolveBeerSteps(
+        guide: RecipeGuide?,
+        steps: List<RecipeStep>,
+        plan: BeerPlan?,
+        yeastId: String?,
+        productName: String?,
+    ): List<RecipeStep> {
+        if (guide == null || plan == null) return steps
+        val replacements = mapOf(
+            "{preset}" to plan.preset.title,
+            "{volume}" to compact(plan.volumeL),
+            "{malt}" to compact(plan.totalMaltKg),
+            "{og}" to decimal(plan.og, 3),
+            "{fg}" to decimal(plan.fg, 3),
+            "{abv}" to decimal(plan.expectedAbv, 1),
+            "{ebc}" to decimal(plan.ebc, 0),
+            "{srm}" to decimal(plan.srm, 0),
+            "{ibu}" to decimal(plan.ibu, 0),
+            "{attenuation}" to compact(plan.attenuationPct),
+            "{mashWater}" to compact(plan.mashWaterL),
+            "{spargeWater}" to compact(plan.spargeWaterL),
+            "{product}" to (productName?.takeIf { it.isNotBlank() } ?: "выбранные пивные дрожжи"),
+        )
+        return resolve(
+            guide = guide,
+            steps = steps,
+            replacements = replacements,
+            yeastId = yeastId,
+            styleId = null,
+            baseMode = null,
+            schemeId = null,
+            presetId = plan.preset.id,
+            onSkins = null,
         )
     }
 
@@ -285,6 +501,8 @@ object BatchWizardRules {
         yeastId: String?,
         styleId: String?,
         baseMode: String?,
+        schemeId: String?,
+        presetId: String?,
         onSkins: Boolean?,
     ): List<RecipeStep> {
         fun apply(text: String): String =
@@ -296,7 +514,7 @@ object BatchWizardRules {
             val variants = guide.stepVariants.filter { it.stepKey == key }
             if (variants.isEmpty()) return@mapNotNull step
             val chosen = variants
-                .filter { matches(it, yeastId, styleId, baseMode, onSkins) }
+                .filter { matches(it, yeastId, styleId, baseMode, schemeId, presetId, onSkins) }
                 .maxByOrNull { specificity(it) }
                 ?: return@mapNotNull step
             if (chosen.hidden) return@mapNotNull null
@@ -312,11 +530,15 @@ object BatchWizardRules {
         yeastId: String?,
         styleId: String?,
         baseMode: String?,
+        schemeId: String?,
+        presetId: String?,
         onSkins: Boolean?,
     ): Boolean {
         if (variant.yeastIds.isNotEmpty() && yeastId !in variant.yeastIds) return false
         if (variant.styles.isNotEmpty() && styleId !in variant.styles) return false
         if (variant.baseModes.isNotEmpty() && baseMode !in variant.baseModes) return false
+        if (variant.schemes.isNotEmpty() && schemeId !in variant.schemes) return false
+        if (variant.presets.isNotEmpty() && presetId !in variant.presets) return false
         if (variant.onSkins != null && variant.onSkins != onSkins) return false
         return true
     }
@@ -325,6 +547,8 @@ object BatchWizardRules {
         (if (variant.yeastIds.isNotEmpty()) 1 else 0) +
             (if (variant.styles.isNotEmpty()) 1 else 0) +
             (if (variant.baseModes.isNotEmpty()) 1 else 0) +
+            (if (variant.schemes.isNotEmpty()) 1 else 0) +
+            (if (variant.presets.isNotEmpty()) 1 else 0) +
             (if (variant.onSkins != null) 1 else 0)
 
     private fun compact(value: Double): String {

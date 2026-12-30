@@ -34,7 +34,7 @@ class EmbeddedContentTest {
         val installer = ContentInstaller(temp.newFolder("files"), BuildConfig.VERSION_NAME)
         val content = installer.ensureInstalled(pack, manifest)
 
-        assertEquals("2027.1.1", content.state.contentVersion)
+        assertEquals("2027.1.2", content.state.contentVersion)
         assertEquals(1, content.state.schemaVersion)
         assertEquals(15, content.validation?.articles)
         assertEquals(15, content.validation?.links)

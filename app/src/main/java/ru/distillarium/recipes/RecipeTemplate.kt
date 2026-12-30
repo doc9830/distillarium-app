@@ -32,6 +32,7 @@ data class YeastOption(
     val short: String,
     val description: String,
     val temperature: String,
+    val attenuation: Double = 75.0,
 )
 
 data class YeastProduct(
@@ -46,6 +47,8 @@ data class RecipeStepVariant(
     val yeastIds: List<String> = emptyList(),
     val styles: List<String> = emptyList(),
     val baseModes: List<String> = emptyList(),
+    val schemes: List<String> = emptyList(),
+    val presets: List<String> = emptyList(),
     val onSkins: Boolean? = null,
     val hidden: Boolean = false,
     val title: String? = null,
@@ -73,6 +76,7 @@ data class WineStyle(
     val residualSugar: String,
     val sweetenSugarGPerL: Double = 0.0,
     val fortifyTargetAbv: Double? = null,
+    val carbonationSugarGPerL: Double = 0.0,
 )
 
 data class WineGuide(
@@ -88,8 +92,83 @@ data class WineGuide(
     val spiritAbv: Double = 40.0,
 )
 
+data class GrainItem(
+    val id: String,
+    val title: String,
+    val group: String,
+    val starchPct: Double,
+    val note: String,
+)
+
+data class GrainScheme(
+    val id: String,
+    val title: String,
+    val short: String,
+    val description: String,
+    val temperature: String,
+)
+
+data class GrainGuide(
+    val grains: List<GrainItem>,
+    val defaultGrain: String,
+    val defaultAmountKg: Double,
+    val hydromodules: List<Double>,
+    val defaultHydromodule: Double,
+    val schemes: List<GrainScheme>,
+    val defaultScheme: String,
+)
+
+data class BeerMalt(
+    val id: String,
+    val title: String,
+    val group: String,
+    val potential: Double,
+    val colorEbc: Double,
+    val note: String,
+)
+
+data class BeerHop(
+    val id: String,
+    val title: String,
+    val group: String,
+    val alphaPct: Double,
+    val note: String,
+)
+
+data class BeerMaltAmount(
+    val maltId: String,
+    val kg: Double,
+)
+
+data class BeerHopAddition(
+    val hopId: String,
+    val grams: Double,
+    val minutes: Int,
+)
+
+data class BeerPreset(
+    val id: String,
+    val title: String,
+    val short: String,
+    val description: String,
+    val style: String,
+    val malts: List<BeerMaltAmount>,
+    val hops: List<BeerHopAddition>,
+    val defaultYeast: String?,
+)
+
+data class BeerGuide(
+    val malts: List<BeerMalt>,
+    val hops: List<BeerHop>,
+    val presets: List<BeerPreset>,
+    val defaultPreset: String,
+    val defaultVolumeL: Double,
+    val defaultEfficiency: Double,
+)
+
 /**
- * Интерактивный помощник постановки партии: сахарная брага или вино.
+ * Интерактивный помощник постановки партии: сахарная брага, вино/сидр,
+ * зерновая брага или пиво.
  */
 data class RecipeGuide(
     val kind: String,
@@ -104,6 +183,8 @@ data class RecipeGuide(
     val yeastProducts: List<YeastProduct> = emptyList(),
     val stepVariants: List<RecipeStepVariant> = emptyList(),
     val wine: WineGuide? = null,
+    val grain: GrainGuide? = null,
+    val beer: BeerGuide? = null,
 )
 
 /**

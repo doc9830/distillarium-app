@@ -98,7 +98,7 @@ object RecipeLoader {
     ): RecipeGuide? {
         val kind = raw.string("kind")
             ?: throw IllegalArgumentException("В рецепте $fileName у guide нет kind")
-        if (kind != "sugar-wash" && kind != "wine") return null
+        if (kind !in setOf("sugar-wash", "wine", "grain", "beer")) return null
 
         var sugarDefault = 0.0
         var sugarMin = 0.0
@@ -106,33 +106,46 @@ object RecipeLoader {
         var hydromodules = emptyList<Double>()
         var defaultHydromodule = 0.0
         var wine: WineGuide? = null
+        var grain: GrainGuide? = null
+        var beer: BeerGuide? = null
 
-        if (kind == "sugar-wash") {
-            val sugar = raw.objectOrNull("sugar")
-                ?: throw IllegalArgumentException("В рецепте $fileName у guide нет sugar")
-            sugarDefault = sugar.number("default")
-                ?: throw IllegalArgumentException("В рецепте $fileName нет guide.sugar.default")
-            sugarMin = sugar.number("min")
-                ?: throw IllegalArgumentException("В рецепте $fileName нет guide.sugar.min")
-            sugarMax = sugar.number("max")
-                ?: throw IllegalArgumentException("В рецепте $fileName нет guide.sugar.max")
-            require(sugarMin > 0 && sugarMax >= sugarMin && sugarDefault in sugarMin..sugarMax) {
-                "В рецепте $fileName некорректный диапазон guide.sugar"
+        when (kind) {
+            "sugar-wash" -> {
+                val sugar = raw.objectOrNull("sugar")
+                    ?: throw IllegalArgumentException("В рецепте $fileName у guide нет sugar")
+                sugarDefault = sugar.number("default")
+                    ?: throw IllegalArgumentException("В рецепте $fileName нет guide.sugar.default")
+                sugarMin = sugar.number("min")
+                    ?: throw IllegalArgumentException("В рецепте $fileName нет guide.sugar.min")
+                sugarMax = sugar.number("max")
+                    ?: throw IllegalArgumentException("В рецепте $fileName нет guide.sugar.max")
+                require(sugarMin > 0 && sugarMax >= sugarMin && sugarDefault in sugarMin..sugarMax) {
+                    "В рецепте $fileName некорректный диапазон guide.sugar"
+                }
+                hydromodules = raw.array("hydromodules").mapNotNull { element ->
+                    (element as? JsonPrimitive)?.doubleOrNull
+                }
+                require(hydromodules.isNotEmpty() && hydromodules.all { it > 0 }) {
+                    "В рецепте $fileName guide.hydromodules должен содержать положительные числа"
+                }
+                defaultHydromodule = raw.number("defaultHydromodule")
+                    ?: throw IllegalArgumentException("В рецепте $fileName нет guide.defaultHydromodule")
+                require(defaultHydromodule in hydromodules) {
+                    "В рецепте $fileName guide.defaultHydromodule не входит в hydromodules"
+                }
             }
-            hydromodules = raw.array("hydromodules").mapNotNull { element ->
-                (element as? JsonPrimitive)?.doubleOrNull
+            "wine" -> {
+                wine = raw.objectOrNull("wine")?.let { parseWine(it, fileName) }
+                    ?: throw IllegalArgumentException("В рецепте $fileName у винного guide нет wine")
             }
-            require(hydromodules.isNotEmpty() && hydromodules.all { it > 0 }) {
-                "В рецепте $fileName guide.hydromodules должен содержать положительные числа"
+            "grain" -> {
+                grain = raw.objectOrNull("grain")?.let { parseGrain(it, fileName) }
+                    ?: throw IllegalArgumentException("В рецепте $fileName у зернового guide нет grain")
             }
-            defaultHydromodule = raw.number("defaultHydromodule")
-                ?: throw IllegalArgumentException("В рецепте $fileName нет guide.defaultHydromodule")
-            require(defaultHydromodule in hydromodules) {
-                "В рецепте $fileName guide.defaultHydromodule не входит в hydromodules"
+            "beer" -> {
+                beer = raw.objectOrNull("beer")?.let { parseBeer(it, fileName) }
+                    ?: throw IllegalArgumentException("В рецепте $fileName у пивного guide нет beer")
             }
-        } else {
-            wine = raw.objectOrNull("wine")?.let { parseWine(it, fileName) }
-                ?: throw IllegalArgumentException("В рецепте $fileName у винного guide нет wine")
         }
 
         val tips = raw.array("tips").mapIndexed { index, element ->
@@ -160,6 +173,7 @@ object RecipeLoader {
                     ?: throw IllegalArgumentException("В рецепте $fileName у дрожжей $yeastId нет description"),
                 temperature = item.string("temperature")
                     ?: throw IllegalArgumentException("В рецепте $fileName у дрожжей $yeastId нет temperature"),
+                attenuation = item.number("attenuation") ?: 75.0,
             )
         }
         val yeastIds = yeasts.map { it.id }
@@ -200,6 +214,8 @@ object RecipeLoader {
 
         val stepKeys = steps.mapNotNull { it.key }.toSet()
         val styleIds = wine?.styles?.map { it.id }?.toSet().orEmpty()
+                .ifEmpty { grain?.schemes?.map { it.id }?.toSet().orEmpty() }
+                .ifEmpty { beer?.presets?.map { it.id }?.toSet().orEmpty() }
         val stepVariants = raw.array("stepVariants").mapIndexed { index, element ->
             val item = element as? JsonObject
                 ?: throw IllegalArgumentException("В рецепте $fileName guide.stepVariants[$index] не объект")
@@ -218,6 +234,20 @@ object RecipeLoader {
             }
             require(variantStyles.all { it in styleIds }) {
                 "В рецепте $fileName stepVariants[$index] ссылается на неизвестный стиль"
+            }
+            val variantSchemes = item.array("schemes").mapNotNull { value ->
+                (value as? JsonPrimitive)?.contentOrNull
+            }
+            val grainSchemeIds = grain?.schemes?.map { it.id }?.toSet().orEmpty()
+            require(variantSchemes.all { it in grainSchemeIds }) {
+                "В рецепте $fileName stepVariants[$index] ссылается на неизвестную схему"
+            }
+            val variantPresets = item.array("presets").mapNotNull { value ->
+                (value as? JsonPrimitive)?.contentOrNull
+            }
+            val beerPresetIds = beer?.presets?.map { it.id }?.toSet().orEmpty()
+            require(variantPresets.all { it in beerPresetIds }) {
+                "В рецепте $fileName stepVariants[$index] ссылается на неизвестный пресет"
             }
             val baseModes = item.array("baseModes").mapNotNull { mode ->
                 (mode as? JsonPrimitive)?.contentOrNull
@@ -243,6 +273,8 @@ object RecipeLoader {
                 yeastIds = variantYeasts,
                 styles = variantStyles,
                 baseModes = baseModes,
+                schemes = variantSchemes,
+                presets = variantPresets,
                 onSkins = onSkins,
                 hidden = hidden,
                 title = title,
@@ -262,6 +294,8 @@ object RecipeLoader {
             yeastProducts = yeastProducts,
             stepVariants = stepVariants,
             wine = wine,
+            grain = grain,
+            beer = beer,
         )
     }
 
@@ -333,6 +367,7 @@ object RecipeLoader {
                 residualSugar = item.string("residualSugar").orEmpty(),
                 sweetenSugarGPerL = item.number("sweetenSugarGPerL") ?: 0.0,
                 fortifyTargetAbv = item.number("fortifyTargetAbv"),
+                carbonationSugarGPerL = item.number("carbonationSugarGPerL") ?: 0.0,
             )
         }
         require(styles.isNotEmpty()) { "В рецепте $fileName wine.styles пуст" }
@@ -358,6 +393,216 @@ object RecipeLoader {
             styles = styles,
             defaultStyle = defaultStyle,
             spiritAbv = raw.number("spiritAbv") ?: 40.0,
+        )
+    }
+
+    private fun parseGrain(raw: JsonObject, fileName: String): GrainGuide {
+        val grains = raw.array("grains").mapIndexed { index, element ->
+            val item = element as? JsonObject
+                ?: throw IllegalArgumentException("В рецепте $fileName grain.grains[$index] не объект")
+            val id = item.string("id")
+                ?: throw IllegalArgumentException("В рецепте $fileName у зерна ${index + 1} нет id")
+            GrainItem(
+                id = id,
+                title = item.string("title")
+                    ?: throw IllegalArgumentException("В рецепте $fileName у зерна $id нет title"),
+                group = item.string("group")
+                    ?: throw IllegalArgumentException("В рецепте $fileName у зерна $id нет group"),
+                starchPct = item.number("starchPct")
+                    ?: throw IllegalArgumentException("В рецепте $fileName у зерна $id нет starchPct"),
+                note = item.string("note").orEmpty(),
+            )
+        }
+        require(grains.isNotEmpty()) { "В рецепте $fileName grain.grains пуст" }
+        require(grains.map { it.id }.size == grains.map { it.id }.toSet().size) {
+            "В рецепте $fileName повторяются id зёрен"
+        }
+        require(grains.all { it.starchPct > 0 && it.starchPct <= 100 }) {
+            "В рецепте $fileName у зерна некорректный starchPct"
+        }
+        val schemes = raw.array("schemes").mapIndexed { index, element ->
+            val item = element as? JsonObject
+                ?: throw IllegalArgumentException("В рецепте $fileName grain.schemes[$index] не объект")
+            val id = item.string("id")
+                ?: throw IllegalArgumentException("В рецепте $fileName у схемы ${index + 1} нет id")
+            GrainScheme(
+                id = id,
+                title = item.string("title")
+                    ?: throw IllegalArgumentException("В рецепте $fileName у схемы $id нет title"),
+                short = item.string("short")
+                    ?: throw IllegalArgumentException("В рецепте $fileName у схемы $id нет short"),
+                description = item.string("description")
+                    ?: throw IllegalArgumentException("В рецепте $fileName у схемы $id нет description"),
+                temperature = item.string("temperature").orEmpty(),
+            )
+        }
+        require(schemes.isNotEmpty()) { "В рецепте $fileName grain.schemes пуст" }
+        require(schemes.map { it.id }.size == schemes.map { it.id }.toSet().size) {
+            "В рецепте $fileName повторяются id схем"
+        }
+        val defaultGrain = raw.string("defaultGrain")
+            ?: throw IllegalArgumentException("В рецепте $fileName нет grain.defaultGrain")
+        require(defaultGrain in grains.map { it.id }) {
+            "В рецепте $fileName grain.defaultGrain не найден"
+        }
+        val defaultScheme = raw.string("defaultScheme")
+            ?: throw IllegalArgumentException("В рецепте $fileName нет grain.defaultScheme")
+        require(defaultScheme in schemes.map { it.id }) {
+            "В рецепте $fileName grain.defaultScheme не найден"
+        }
+        val hydromodules = raw.array("hydromodules").mapNotNull { element ->
+            (element as? JsonPrimitive)?.doubleOrNull
+        }
+        require(hydromodules.isNotEmpty() && hydromodules.all { it > 0 }) {
+            "В рецепте $fileName grain.hydromodules задан некорректно"
+        }
+        val defaultHydromodule = raw.number("defaultHydromodule")
+            ?: throw IllegalArgumentException("В рецепте $fileName нет grain.defaultHydromodule")
+        require(defaultHydromodule in hydromodules) {
+            "В рецепте $fileName grain.defaultHydromodule не входит в hydromodules"
+        }
+        return GrainGuide(
+            grains = grains,
+            defaultGrain = defaultGrain,
+            defaultAmountKg = raw.number("defaultAmountKg")
+                ?: throw IllegalArgumentException("В рецепте $fileName нет grain.defaultAmountKg"),
+            hydromodules = hydromodules.distinct(),
+            defaultHydromodule = defaultHydromodule,
+            schemes = schemes,
+            defaultScheme = defaultScheme,
+        )
+    }
+
+    private fun parseBeer(raw: JsonObject, fileName: String): BeerGuide {
+        val malts = raw.array("malts").mapIndexed { index, element ->
+            val item = element as? JsonObject
+                ?: throw IllegalArgumentException("В рецепте $fileName beer.malts[$index] не объект")
+            val id = item.string("id")
+                ?: throw IllegalArgumentException("В рецепте $fileName у солода ${index + 1} нет id")
+            BeerMalt(
+                id = id,
+                title = item.string("title")
+                    ?: throw IllegalArgumentException("В рецепте $fileName у солода $id нет title"),
+                group = item.string("group")
+                    ?: throw IllegalArgumentException("В рецепте $fileName у солода $id нет group"),
+                potential = item.number("potential")
+                    ?: throw IllegalArgumentException("В рецепте $fileName у солода $id нет potential"),
+                colorEbc = item.number("colorEbc")
+                    ?: throw IllegalArgumentException("В рецепте $fileName у солода $id нет colorEbc"),
+                note = item.string("note").orEmpty(),
+            )
+        }
+        require(malts.isNotEmpty()) { "В рецепте $fileName beer.malts пуст" }
+        require(malts.map { it.id }.size == malts.map { it.id }.toSet().size) {
+            "В рецепте $fileName повторяются id солодов"
+        }
+        val hops = raw.array("hops").mapIndexed { index, element ->
+            val item = element as? JsonObject
+                ?: throw IllegalArgumentException("В рецепте $fileName beer.hops[$index] не объект")
+            val id = item.string("id")
+                ?: throw IllegalArgumentException("В рецепте $fileName у хмеля ${index + 1} нет id")
+            BeerHop(
+                id = id,
+                title = item.string("title")
+                    ?: throw IllegalArgumentException("В рецепте $fileName у хмеля $id нет title"),
+                group = item.string("group")
+                    ?: throw IllegalArgumentException("В рецепте $fileName у хмеля $id нет group"),
+                alphaPct = item.number("alphaPct")
+                    ?: throw IllegalArgumentException("В рецепте $fileName у хмеля $id нет alphaPct"),
+                note = item.string("note").orEmpty(),
+            )
+        }
+        require(hops.isNotEmpty()) { "В рецепте $fileName beer.hops пуст" }
+        require(hops.map { it.id }.size == hops.map { it.id }.toSet().size) {
+            "В рецепте $fileName повторяются id хмелей"
+        }
+        val maltIds = malts.map { it.id }.toSet()
+        val hopIds = hops.map { it.id }.toSet()
+        val presets = raw.array("presets").mapIndexed { index, element ->
+            val item = element as? JsonObject
+                ?: throw IllegalArgumentException("В рецепте $fileName beer.presets[$index] не объект")
+            val id = item.string("id")
+                ?: throw IllegalArgumentException("В рецепте $fileName у пресета ${index + 1} нет id")
+            val presetMalts = item.array("malts").mapIndexed { maltIndex, maltElement ->
+                val malt = maltElement as? JsonObject
+                    ?: throw IllegalArgumentException(
+                        "В рецепте $fileName beer.presets[$index].malts[$maltIndex] не объект",
+                    )
+                val maltId = malt.string("maltId")
+                    ?: throw IllegalArgumentException(
+                        "В рецепте $fileName у пресета $id нет maltId",
+                    )
+                require(maltId in maltIds) {
+                    "В рецепте $fileName пресет $id ссылается на неизвестный солод $maltId"
+                }
+                BeerMaltAmount(
+                    maltId = maltId,
+                    kg = malt.number("kg")
+                        ?: throw IllegalArgumentException(
+                            "В рецепте $fileName у пресета $id нет kg",
+                        ),
+                )
+            }
+            val presetHops = item.array("hops").mapIndexed { hopIndex, hopElement ->
+                val hop = hopElement as? JsonObject
+                    ?: throw IllegalArgumentException(
+                        "В рецепте $fileName beer.presets[$index].hops[$hopIndex] не объект",
+                    )
+                val hopId = hop.string("hopId")
+                    ?: throw IllegalArgumentException(
+                        "В рецепте $fileName у пресета $id нет hopId",
+                    )
+                require(hopId in hopIds) {
+                    "В рецепте $fileName пресет $id ссылается на неизвестный хмель $hopId"
+                }
+                BeerHopAddition(
+                    hopId = hopId,
+                    grams = hop.number("grams")
+                        ?: throw IllegalArgumentException(
+                            "В рецепте $fileName у пресета $id нет grams",
+                        ),
+                    minutes = hop.int("minutes")
+                        ?: throw IllegalArgumentException(
+                            "В рецепте $fileName у пресета $id нет minutes",
+                        ),
+                )
+            }
+            require(presetMalts.isNotEmpty()) {
+                "В рецепте $fileName у пресета $id пустой состав солода"
+            }
+            BeerPreset(
+                id = id,
+                title = item.string("title")
+                    ?: throw IllegalArgumentException("В рецепте $fileName у пресета $id нет title"),
+                short = item.string("short")
+                    ?: throw IllegalArgumentException("В рецепте $fileName у пресета $id нет short"),
+                description = item.string("description")
+                    ?: throw IllegalArgumentException("В рецепте $fileName у пресета $id нет description"),
+                style = item.string("style")
+                    ?: throw IllegalArgumentException("В рецепте $fileName у пресета $id нет style"),
+                malts = presetMalts,
+                hops = presetHops,
+                defaultYeast = item.string("defaultYeast"),
+            )
+        }
+        require(presets.isNotEmpty()) { "В рецепте $fileName beer.presets пуст" }
+        require(presets.map { it.id }.size == presets.map { it.id }.toSet().size) {
+            "В рецепте $fileName повторяются id пресетов"
+        }
+        val defaultPreset = raw.string("defaultPreset")
+            ?: throw IllegalArgumentException("В рецепте $fileName нет beer.defaultPreset")
+        require(defaultPreset in presets.map { it.id }) {
+            "В рецепте $fileName beer.defaultPreset не найден"
+        }
+        return BeerGuide(
+            malts = malts,
+            hops = hops,
+            presets = presets,
+            defaultPreset = defaultPreset,
+            defaultVolumeL = raw.number("defaultVolumeL")
+                ?: throw IllegalArgumentException("В рецепте $fileName нет beer.defaultVolumeL"),
+            defaultEfficiency = raw.number("defaultEfficiency")
+                ?: throw IllegalArgumentException("В рецепте $fileName нет beer.defaultEfficiency"),
         )
     }
 

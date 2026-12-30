@@ -88,7 +88,27 @@ fun NewBatchScreen(
     var validation by rememberSaveable { mutableStateOf<String?>(null) }
 
     val selectedRecipe = state.recipes.firstOrNull { it.id == selectedRecipeId }
-    val guide = selectedRecipe?.guide?.takeIf { it.kind == "sugar-wash" || it.kind == "wine" }
+    val activeGuide = selectedRecipe?.guide
+    if (
+        page > 0 &&
+        selectedRecipe != null &&
+        activeGuide != null &&
+        (activeGuide.kind == "grain" || activeGuide.kind == "beer")
+    ) {
+        GrainBeerWizard(
+            recipe = selectedRecipe,
+            guide = activeGuide,
+            busy = state.busy,
+            error = state.error,
+            onBack = {
+                page = 0
+                validation = null
+            },
+            onCreate = onCreate,
+        )
+        return
+    }
+    val guide = activeGuide?.takeIf { it.kind == "sugar-wash" || it.kind == "wine" }
     val sugarGuide = guide?.takeIf { it.kind == "sugar-wash" }
     val wineGuide = guide?.wine?.takeIf { guide.kind == "wine" }
     val kind = BatchKind.entries.firstOrNull { it.name == kindName } ?: BatchKind.Distillate
@@ -399,6 +419,14 @@ fun NewBatchScreen(
                             ),
                         )
                     }
+                }
+                if (winePlan.sparkling && winePlan.carbonationSugarKg > 0.005) {
+                    add(
+                        stringResourceText(
+                            "Тиражный сахар: %1\$s кг",
+                            compactNumber(winePlan.carbonationSugarKg),
+                        ),
+                    )
                 }
                 add(
                     stringResourceText(
@@ -950,7 +978,7 @@ fun NewBatchScreen(
 }
 
 @Composable
-private fun StepIndicator(page: Int, totalPages: Int, title: String) {
+internal fun StepIndicator(page: Int, totalPages: Int, title: String) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -1283,6 +1311,12 @@ private fun WineParamsCard(
                         ),
                     )
                 }
+                if (plan.sparkling && plan.carbonationSugarKg > 0.005) {
+                    PlanMetricRow(
+                        label = stringResource(R.string.new_batch_wine_carbonation),
+                        value = compactNumber(plan.carbonationSugarKg) + " кг",
+                    )
+                }
             }
         }
     }
@@ -1458,6 +1492,16 @@ private fun WinePlanSummaryCard(
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
             }
+            if (plan.sparkling && plan.carbonationSugarKg > 0.005) {
+                Text(
+                    text = stringResource(
+                        R.string.new_batch_wine_summary_carbonation,
+                        compactNumber(plan.carbonationSugarKg),
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
             yeast?.let {
                 Text(
                     text = stringResource(R.string.new_batch_yeast_summary, it.title),
@@ -1577,7 +1621,7 @@ private fun SugarWashCalculatorCard(
 }
 
 @Composable
-private fun YeastSelectorCard(
+internal fun YeastSelectorCard(
     yeasts: List<YeastOption>,
     selectedYeast: YeastOption?,
     hint: String? = null,
@@ -1636,7 +1680,7 @@ private fun YeastSelectorCard(
 }
 
 @Composable
-private fun YeastProductsCard(
+internal fun YeastProductsCard(
     yeast: YeastOption,
     groupTitle: String,
     products: List<YeastProduct>,
@@ -1725,7 +1769,7 @@ private fun YeastProductsCard(
 }
 
 @Composable
-private fun InteractiveStepCard(
+internal fun InteractiveStepCard(
     step: RecipeStep,
     position: Int,
     total: Int,
@@ -1787,7 +1831,7 @@ private fun InteractiveStepCard(
 }
 
 @Composable
-private fun PlanMetricRow(
+internal fun PlanMetricRow(
     label: String,
     value: String,
     secondary: String? = null,
@@ -1939,7 +1983,7 @@ private fun PlanSummaryCard(
 }
 
 @Composable
-private fun PlanStepCard(
+internal fun PlanStepCard(
     index: Int,
     step: RecipeStep,
     day: Int,

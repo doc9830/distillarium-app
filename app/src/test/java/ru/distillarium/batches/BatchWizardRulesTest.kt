@@ -5,6 +5,15 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import ru.distillarium.recipes.BeerGuide
+import ru.distillarium.recipes.BeerHop
+import ru.distillarium.recipes.BeerHopAddition
+import ru.distillarium.recipes.BeerMalt
+import ru.distillarium.recipes.BeerMaltAmount
+import ru.distillarium.recipes.BeerPreset
+import ru.distillarium.recipes.GrainGuide
+import ru.distillarium.recipes.GrainItem
+import ru.distillarium.recipes.GrainScheme
 import ru.distillarium.recipes.RecipeGuide
 import ru.distillarium.recipes.RecipeStep
 import ru.distillarium.recipes.RecipeStepVariant
@@ -203,6 +212,123 @@ class BatchWizardRulesTest {
         assertTrue(resolvedDry[0].description!!.contains("без мезги"))
     }
 
+
+    @Test
+    fun sparklingWineCalculatesBottleSugar() {
+        val plan = BatchWizardRules.wine(
+            guide = wineGuideFixture().wine!!,
+            baseId = "grapes",
+            amountKg = 20.0,
+            measuredPlato = 21.0,
+            targetPlato = 24.0,
+            onSkins = false,
+            styleId = "sparkling",
+        )
+        assertTrue(plan.sparkling)
+        assertEquals(plan.finalVolumeL * 22.0 / 1000.0, plan.carbonationSugarKg, 1e-9)
+    }
+
+    @Test
+    fun grainPlanCalculatesStarchSugarAbvAndVessel() {
+        val guide = grainGuideFixture().grain!!
+        val plan = BatchWizardRules.grain(
+            guide = guide,
+            grainId = "corn",
+            amountKg = 5.0,
+            hydromodule = 3.5,
+            schemeId = "white",
+        )
+        assertEquals(17.5, plan.waterL, 1e-9)
+        assertEquals(19.25, plan.totalVolumeL, 1e-9)
+        assertEquals(3.5, plan.starchKg, 1e-9)
+        assertEquals(3.675, plan.sugarKg, 1e-9)
+        assertTrue(plan.expectedAbv in 11.0..12.0)
+        assertEquals(25.0, plan.vesselL, 1e-9)
+    }
+
+    @Test
+    fun grainStepVariantsFollowSchemeAndFillPlaceholders() {
+        val recipeGuide = grainGuideFixture()
+        val plan = BatchWizardRules.grain(
+            guide = recipeGuide.grain!!,
+            grainId = "corn",
+            amountKg = 5.0,
+            hydromodule = 3.5,
+            schemeId = "koji",
+        )
+        val steps = listOf(
+            RecipeStep("Подготовить", key = "prepare"),
+            RecipeStep("Осахарить", key = "saccharify"),
+            RecipeStep("Кислая часть", key = "sour"),
+        )
+        val resolved = BatchWizardRules.resolveGrainSteps(
+            guide = recipeGuide,
+            steps = steps,
+            plan = plan,
+            yeastId = "koji",
+            productName = "Angel Кодзи",
+        )
+        assertEquals("Кукуруза 5 кг, вода 17,5 л", resolved[0].description)
+        assertTrue(resolved[1].description!!.contains("Angel Кодзи"))
+        assertTrue(resolved.none { it.key == "sour" })
+    }
+
+    @Test
+    fun beerPlanCalculatesOgColorIbuAndWater() {
+        val guide = beerGuideFixture().beer!!
+        val plan = BatchWizardRules.beer(
+            guide = guide,
+            presetId = "pale",
+            maltAmounts = mapOf("pale" to 4.5, "caramel" to 0.3),
+            hopAdditions = listOf(
+                BeerHopAddition("magnum", 12.0, 60),
+                BeerHopAddition("cascade", 15.0, 15),
+                BeerHopAddition("cascade", 15.0, 5),
+            ),
+            volumeL = 20.0,
+            efficiencyPct = 75.0,
+            attenuationPct = 78.0,
+        )
+        assertEquals(4.8, plan.totalMaltKg, 1e-9)
+        assertEquals(42.0, plan.totalHopGrams, 1e-9)
+        assertEquals(1.0553, plan.og, 0.002)
+        assertTrue(plan.fg in 1.010..1.014)
+        assertTrue(plan.expectedAbv in 5.3..6.0)
+        assertTrue(plan.srm in 8.0..11.0)
+        assertTrue(plan.ebc in 15.0..22.0)
+        assertTrue(plan.ibu in 20.0..55.0)
+        assertEquals(14.4, plan.mashWaterL, 1e-9)
+        assertTrue(plan.spargeWaterL > 0.0)
+    }
+
+    @Test
+    fun beerStepVariantsFillCalculatedStats() {
+        val recipeGuide = beerGuideFixture()
+        val plan = BatchWizardRules.beer(
+            guide = recipeGuide.beer!!,
+            presetId = "pale",
+            maltAmounts = mapOf("pale" to 4.5, "caramel" to 0.3),
+            hopAdditions = listOf(BeerHopAddition("magnum", 12.0, 60)),
+            volumeL = 20.0,
+            efficiencyPct = 75.0,
+            attenuationPct = 78.0,
+        )
+        val steps = listOf(
+            RecipeStep("Затереть", key = "mash"),
+            RecipeStep("Слить", key = "sparge"),
+        )
+        val resolved = BatchWizardRules.resolveBeerSteps(
+            guide = recipeGuide,
+            steps = steps,
+            plan = plan,
+            yeastId = "us05",
+            productName = "US-05",
+        )
+        assertTrue(resolved[0].description!!.contains("1,055"))
+        assertTrue(resolved[1].description!!.contains("IBU"))
+        assertEquals("US-05", resolved[1].title)
+    }
+
     @Test
     fun rejectsInvalidInput() {
         assertThrows(IllegalArgumentException::class.java) {
@@ -257,6 +383,7 @@ class BatchWizardRulesTest {
                 WineStyle("dry", "Сухое", "short", "desc", "до 3 г/л"),
                 WineStyle("sweet", "Сладкое", "short", "desc", "45–100 г/л", 30.0),
                 WineStyle("fortified", "Креплёное", "short", "desc", "20 г/л", 0.0, 18.0),
+                WineStyle("sparkling", "Игристое", "short", "desc", "брют", 0.0, null, 22.0),
             ),
             defaultStyle = "dry",
             spiritAbv = 40.0,
@@ -317,4 +444,98 @@ class BatchWizardRulesTest {
             RecipeStepVariant("yeast", listOf("turbo"), description = "Всыпьте {product}. Пены мало."),
         ),
     )
+    private fun grainGuideFixture(): RecipeGuide = RecipeGuide(
+        kind = "grain",
+        defaultYeast = "spirit",
+        yeasts = listOf(
+            YeastOption("spirit", "Спиртовые", "short", "desc", "20–28 °C"),
+            YeastOption("koji", "Кодзи", "short", "desc", "25–30 °C"),
+        ),
+        grain = GrainGuide(
+            grains = listOf(
+                GrainItem("corn", "Кукуруза", "Зерно", 70.0, "Крахмал 70 %"),
+                GrainItem("wheat", "Пшеница", "Зерно", 62.0, "Крахмал 62 %"),
+            ),
+            defaultGrain = "corn",
+            defaultAmountKg = 5.0,
+            hydromodules = listOf(3.0, 3.5, 4.0),
+            defaultHydromodule = 3.5,
+            schemes = listOf(
+                GrainScheme("white", "Белая схема", "short", "desc", "25–28 °C"),
+                GrainScheme("koji", "Кодзи", "short", "desc", "25–30 °C"),
+            ),
+            defaultScheme = "white",
+        ),
+        stepVariants = listOf(
+            RecipeStepVariant(
+                stepKey = "prepare",
+                schemes = listOf("white", "koji"),
+                description = "{grain} {grainAmount} кг, вода {water} л",
+            ),
+            RecipeStepVariant(
+                stepKey = "saccharify",
+                schemes = listOf("koji"),
+                description = "Внесите {product}",
+            ),
+            RecipeStepVariant(
+                stepKey = "sour",
+                schemes = listOf("white", "koji"),
+                hidden = true,
+            ),
+        ),
+    )
+
+    private fun beerGuideFixture(): RecipeGuide = RecipeGuide(
+        kind = "beer",
+        defaultYeast = "us05",
+        yeasts = listOf(
+            YeastOption("us05", "US-05", "short", "desc", "18–22 °C", attenuation = 78.0),
+        ),
+        beer = BeerGuide(
+            malts = listOf(
+                BeerMalt("pale", "Pale Ale", "Базовый", 37.0, 7.0, ""),
+                BeerMalt("caramel", "Карамельный", "Специальный", 34.0, 120.0, ""),
+            ),
+            hops = listOf(
+                BeerHop("magnum", "Magnum", "Горечь", 14.0, ""),
+                BeerHop("cascade", "Cascade", "Аромат", 5.5, ""),
+            ),
+            presets = listOf(
+                BeerPreset(
+                    id = "pale",
+                    title = "Pale Ale",
+                    short = "short",
+                    description = "desc",
+                    style = "ale",
+                    malts = listOf(
+                        BeerMaltAmount("pale", 4.5),
+                        BeerMaltAmount("caramel", 0.3),
+                    ),
+                    hops = listOf(
+                        BeerHopAddition("magnum", 12.0, 60),
+                        BeerHopAddition("cascade", 15.0, 15),
+                        BeerHopAddition("cascade", 15.0, 5),
+                    ),
+                    defaultYeast = "us05",
+                ),
+            ),
+            defaultPreset = "pale",
+            defaultVolumeL = 20.0,
+            defaultEfficiency = 75.0,
+        ),
+        stepVariants = listOf(
+            RecipeStepVariant(
+                stepKey = "mash",
+                presets = listOf("pale"),
+                description = "Плотность {og} при КПД {efficiency} %",
+            ),
+            RecipeStepVariant(
+                stepKey = "sparge",
+                presets = listOf("pale"),
+                title = "{product}",
+                description = "Горечь {ibu} IBU, цвет {ebc} EBC",
+            ),
+        ),
+    )
+
 }
